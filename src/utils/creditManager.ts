@@ -106,19 +106,20 @@ export const CONSULTING_SERVICES: ConsultingService[] = [
   {
     id: 'service_faro_diario',
     name: 'Faro Diario - Suscripción Audio WhatsApp & Web',
-    tagline: 'Tránsitos diarios con IA: aspectos benéficos y retos de la jornada',
+    tagline: '7 días de prueba gratis • Tránsitos diarios con IA en tu WhatsApp',
     type: 'subscription',
-    typeLabel: 'Suscripción Mensual ($7.99 USD/mes)',
+    typeLabel: '7 días gratis • Luego $7.99/mes',
     priceUsd: 7.99,
     billingInterval: 'mes',
     netEstimateUsd: 6.79,
     deliverable: 'Nota de voz generada con IA cada mañana entregada directamente a tu WhatsApp y disponible en el reproductor web privado',
     features: [
+      '7 días de prueba sin costo vía PayPal antes del primer cobro mensual',
       'Lectura de tránsitos diarios con IA entregada cada día a tu despertar',
       'Análisis diario de tránsitos activos, aspectos benéficos y conflictos a transformar',
       'Audio sintetizado con voz cálida y natural listo para escuchar en 1 toque',
       'Entrega directa en tu chat de WhatsApp cada mañana a primera hora',
-      'Suscripción mensual recurrente vía PayPal ($7.99/mes) o Payphone Ecuador (cancela en cualquier momento)',
+      'Luego $7.99 USD/mes vía PayPal (o pago directo Payphone Ecuador); cancela cuando quieras',
     ],
   },
   {

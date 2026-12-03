@@ -272,7 +272,7 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
             </div>
             <div>
               <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider block">
-                Faro Diario • Suscripción Mensual ($7.99 USD)
+                Faro Diario • 7 Días Gratis, luego $7.99 USD/mes
               </span>
               <h3 className="font-serif text-lg font-bold text-stone-100">
                 Confirmación de Ficha Natal y WhatsApp
@@ -317,8 +317,8 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {/* Pasarela de pago para la suscripción */}
             <div className="sm:col-span-2 p-3 bg-stone-950 rounded-xl border border-stone-800 space-y-2">
-              <label className="block text-xs font-semibold text-stone-200">
-                Selecciona tu método de pago preferido para Faro Diario ($7.99/mes):
+                  <label className="block text-xs font-semibold text-stone-200">
+                Selecciona tu método de pago para Faro Diario (7 días gratis en PayPal, luego $7.99/mes):
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <button
@@ -335,7 +335,7 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
                     {selectedProvider === 'paypal' && <Check className="w-3.5 h-3.5 text-amber-400" />}
                   </div>
                   <p className="text-[10px] text-stone-400 leading-tight">
-                    Suscripción automática mensual con tarjetas Visa, Mastercard o saldo PayPal.
+                    Incluye 7 días de prueba sin costo; luego cobro automático de $7.99/mes con tarjeta o saldo PayPal.
                   </p>
                 </button>
 
@@ -530,7 +530,9 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
               ) : (
                 <>
                   <span>
-                    Guardar y Proceder a {selectedProvider === 'paypal' ? 'PayPal' : 'Payphone'} ($7.99/mes)
+                    {selectedProvider === 'paypal'
+                      ? 'Guardar y Probar 7 días gratis en PayPal'
+                      : 'Guardar y Proceder a Payphone ($7.99/mes)'}
                   </span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </>

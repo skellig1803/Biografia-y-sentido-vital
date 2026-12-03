@@ -59,6 +59,7 @@ export const CreditModal: React.FC<CreditModalProps> = ({
   const [voucherMsg, setVoucherMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [purchaseSuccess, setPurchaseSuccess] = useState<string | null>(null);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
   const [hasLivePayPal, setHasLivePayPal] = useState(false);
   const [hasLivePayphone, setHasLivePayphone] = useState(false);
   const currentBalance = getCreditBalance();
@@ -119,6 +120,7 @@ export const CreditModal: React.FC<CreditModalProps> = ({
   const handlePurchase = async (plan: PricingPlan) => {
     setIsProcessing(true);
     setPurchaseSuccess(null);
+    setPaymentError(null);
     setVoucherMsg(null);
 
     // 1. Caso PayPal
@@ -173,8 +175,16 @@ export const CreditModal: React.FC<CreditModalProps> = ({
       }
     }
 
-    // 3. Fallback de simulación / prueba para desarrollo
+    // 3. Fallback de simulación solo en desarrollo local; en producción informar al usuario
     const providerLabel = paymentGateway === 'paypal' ? 'PayPal Business' : 'Payphone Ecuador';
+    if (!import.meta.env.DEV) {
+      setIsProcessing(false);
+      setPaymentError(
+        `La pasarela ${providerLabel} aún no tiene enlaces o credenciales activas para "${plan.name}". Configura las variables de pago en el servidor o contáctanos por WhatsApp.`
+      );
+      return;
+    }
+
     setTimeout(() => {
       const updated = addCredits(
         plan.credits,
@@ -185,7 +195,7 @@ export const CreditModal: React.FC<CreditModalProps> = ({
       );
       setIsProcessing(false);
       setPurchaseSuccess(
-        `¡Pago procesado con ${providerLabel}! Se han acreditado +${plan.credits} créditos a tu monedero vital.`
+        `¡Pago de prueba procesado con ${providerLabel}! Se han acreditado +${plan.credits} créditos a tu monedero vital.`
       );
       if (onCreditsUpdated) onCreditsUpdated(updated);
     }, 900);
@@ -227,10 +237,10 @@ export const CreditModal: React.FC<CreditModalProps> = ({
       return;
     }
 
-    alert(
+    setPaymentError(
       `Para adquirir "${service.name}", configura el enlace de checkout o clave API de ${
         paymentGateway === 'paypal' ? 'PayPal' : 'Payphone'
-      } en tu archivo .env.`
+      } en tus variables de entorno.`
     );
   };
 
@@ -385,11 +395,23 @@ export const CreditModal: React.FC<CreditModalProps> = ({
                 </div>
               </div>
 
-              {/* Success Notification */}
+              {/* Success / Error Notification */}
               {purchaseSuccess && (
                 <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-3">
                   <Check className="w-5 h-5 text-emerald-400 shrink-0" />
                   <span>{purchaseSuccess}</span>
+                </div>
+              )}
+              {paymentError && (
+                <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center justify-between gap-3">
+                  <span>{paymentError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentError(null)}
+                    className="text-rose-200 hover:text-white text-[11px] underline shrink-0 cursor-pointer"
+                  >
+                    Cerrar
+                  </button>
                 </div>
               )}
 
@@ -523,6 +545,18 @@ export const CreditModal: React.FC<CreditModalProps> = ({
           {/* TAB 2: SERVICIOS CONTINUOS Y CONSULTORÍA */}
           {activeTab === 'services' && (
             <div className="space-y-4">
+              {paymentError && (
+                <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center justify-between gap-3">
+                  <span>{paymentError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentError(null)}
+                    className="text-rose-200 hover:text-white text-[11px] underline shrink-0 cursor-pointer"
+                  >
+                    Cerrar
+                  </button>
+                </div>
+              )}
               <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 flex items-start gap-3 text-xs">
                 <Compass className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
                 <div>
@@ -611,7 +645,7 @@ export const CreditModal: React.FC<CreditModalProps> = ({
                       {service.type === 'custom' && <MessageSquare className="w-3.5 h-3.5" />}
                       <span>
                         {service.type === 'subscription'
-                          ? 'Suscribirme ($7.99/mes)'
+                          ? 'Probar 7 días gratis ($7.99/mes después)'
                           : service.type === 'one_time'
                           ? 'Solicitar Rectificación ($80)'
                           : 'Escribir por WhatsApp (+593 99 942 9478)'}

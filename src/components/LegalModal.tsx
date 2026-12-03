@@ -171,7 +171,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                     <strong>Pack Profesional (15 Reportes):</strong> Incluye autorización expresa para que consultores, coaches, psicólogos y mentores de desarrollo personal utilicen los informes generados como material de apoyo en sus sesiones privadas.
                   </li>
                   <li>
-                    <strong>Suscripción «Faro Diario»:</strong> Modalidad recurrente mensual ($7.99 USD/mes). Concede acceso prioritario a micro-audios diarios de 45 segundos analizando la coyuntura del día. Puede cancelarse en cualquier momento desde el portal de facturación de Polar.sh sin penalización.
+                    <strong>Suscripción «Faro Diario»:</strong> Modalidad recurrente mensual ($7.99 USD/mes) con <strong>7 días de prueba gratuita inicial vía PayPal</strong> antes del primer cargo mensual. Concede acceso diario a cápsulas de audio personalizadas con tus tránsitos del día. Puede cancelarse en cualquier momento antes de finalizar la prueba o entre ciclos mensuales sin penalización.
                   </li>
                   <li>
                     <strong>Rectificación Biográfica Artesanal:</strong> Servicio individualizado de entrega diferida en un plazo estimado de 3 días laborables, llevado a cabo mediante análisis técnico de atacires y cronología vital comprobable.
@@ -187,9 +187,9 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               </div>
 
               <div>
-                <h4 className="font-bold text-stone-100 text-sm mb-2">4. Pasarela de Pago y Comerciante Registrado</h4>
+                <h4 className="font-bold text-stone-100 text-sm mb-2">4. Pasarelas de Pago y Procesamiento Seguro</h4>
                 <p className="text-stone-300 text-xs sm:text-sm">
-                  Los cobros son procesados a través de <strong>Polar.sh</strong> (Polar Software Inc.), actuando como <em>Merchant of Record (MoR)</em>. Polar.sh se encarga de la recaudación segura de fondos, el cálculo y remisión automática de impuestos (IVA, Sales Tax, GST) y la emisión de facturas oficiales válidas para deducción fiscal.
+                  Los cobros son procesados de forma segura a través de <strong>PayPal Business</strong> (tarjetas internacionales y cuenta PayPal) y <strong>Payphone Ecuador</strong> (tarjetas locales y saldo Payphone), sin almacenar datos de tarjeta en nuestros servidores.
                 </p>
               </div>
 
@@ -208,7 +208,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                   Política de Cancelación y Reembolsos Transparentes
                 </h3>
                 <p className="text-xs text-stone-300">
-                  Queremos que operes con total tranquilidad. Nuestra política cumple estrictamente los estándares internacionales del comercio electrónico y las directrices de Polar.sh, Stripe y las redes de tarjetas Visa y Mastercard.
+                  Queremos que operes con total tranquilidad. Nuestra política cumple estrictamente los estándares internacionales del comercio electrónico y las directrices de PayPal Business, Payphone Ecuador y las redes de tarjetas Visa y Mastercard.
                 </p>
               </div>
 
@@ -227,11 +227,12 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               <div>
                 <h4 className="font-bold text-stone-100 text-sm mb-2">2. Suscripciones Recurrentes («Faro Diario»)</h4>
                 <p className="text-stone-300 text-xs sm:text-sm mb-2">
-                  Puedes cancelar tu suscripción mensual en cualquier instante con un solo clic a través del <strong>Portal de Clientes de Polar.sh</strong> o enviando una solicitud a nuestro correo de soporte.
+                  Tu suscripción en PayPal incluye <strong>7 días de prueba sin costo</strong> y puedes cancelarla en cualquier instante desde tu cuenta de PayPal (Pagos automáticos) o escribiendo a nuestro correo de soporte.
                 </p>
                 <ul className="list-disc pl-5 space-y-1 text-stone-300 text-xs">
+                  <li>Si cancelas durante los primeros 7 días de prueba, no se te realizará ningún cobro.</li>
                   <li>No existen cláusulas de permanencia ni penalizaciones por cancelación.</li>
-                  <li>Al cancelar, mantendrás acceso completo a los audios y funciones hasta el término del ciclo mensual facturado.</li>
+                  <li>Al cancelar un ciclo ya facturado, mantendrás acceso completo a los audios hasta el término del período pagado.</li>
                   <li>Si se te cobró una renovación involuntaria por olvido, puedes solicitar el reembolso dentro de las primeras 48 horas tras el cargo si no hiciste uso del servicio en ese ciclo.</li>
                 </ul>
               </div>
@@ -286,7 +287,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                     <strong>Datos cronológicos y geográficos:</strong> Fecha, hora y coordenadas (latitud/longitud) del lugar de nacimiento. Se utilizan <em>únicamente</em> para calcular las posiciones astronómicas exactas en las efemérides y deducir la cronología de septenios.
                   </li>
                   <li>
-                    <strong>Dirección de correo electrónico:</strong> Solicitada al realizar el pago a través de Polar.sh con el fin de enviar los recibos de compra, facturas legales y permitir la gestión del balance de créditos o suscripciones.
+                    <strong>Dirección de correo electrónico:</strong> Solicitada al vincular tu perfil o realizar un pago a través de PayPal Business o Payphone con el fin de enviar recibos de compra y permitir la recuperación de créditos o suscripciones.
                   </li>
                   <li>
                     <strong>Datos de navegación anónimos:</strong> Métricas agregadas de rendimiento provistas por Vercel Analytics, sin rastreadores invasivos de publicidad ni cookies de terceros para venta de datos.

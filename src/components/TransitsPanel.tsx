@@ -76,7 +76,7 @@ export const TransitsPanel: React.FC<TransitsPanelProps> = ({
                 className="px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-400 hover:from-emerald-400 hover:to-emerald-300 text-stone-950 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/40 transition-all cursor-pointer"
               >
                 <Headphones className="w-4 h-4" />
-                <span>Suscribirme ($7.99 USD/mes)</span>
+                <span>Probar 7 días gratis ($7.99/mes)</span>
               </button>
             )}
             <button
@@ -99,7 +99,7 @@ export const TransitsPanel: React.FC<TransitsPanelProps> = ({
                 Suscripción Mensual
               </span>
               <p className="text-stone-300 text-[11px] leading-relaxed">
-                Activa tu suscripción mensual Faro Diario ($7.99/mes) protegida por PayPal Business o Payphone Ecuador con renovación automática y cancelación con 1 clic en cualquier momento.
+                Activa tu suscripción Faro Diario con <strong>7 días de prueba gratis en PayPal</strong> y luego $7.99/mes (o pago directo con Payphone Ecuador), con cancelación en cualquier momento.
               </p>
             </div>
 

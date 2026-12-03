@@ -127,70 +127,107 @@ export default function App() {
       const gatewayName = provider === 'payphone' ? 'Payphone' : provider === 'polar' ? 'Polar.sh' : 'PayPal';
       let message = `Tu transacción a través de ${gatewayName} se ha completado correctamente.`;
 
-      if (!alreadyProcessed) {
-        if (plan === 'pack_single' || plan === 'single') {
-          added = 1;
-          addCredits(1, `Compra 1 Reporte de Trayectoria Vital vía ${gatewayName}`, 'purchase', provider as any, checkoutId || undefined);
-          message = 'Se ha acreditado 1 informe de Trayectoria Vital a tu monedero.';
-        } else if (plan === 'pack5' || plan === 'pack_family') {
-          added = 5;
-          addCredits(5, `Compra Pack 5 Reportes de Análisis vía ${gatewayName}`, 'purchase', provider as any, checkoutId || undefined);
-          message = 'Se han acreditado 5 créditos para informes con IA a tu monedero.';
-        } else if (plan === 'pack15' || plan === 'pack_professional') {
-          added = 15;
-          addCredits(15, `Compra Pack Profesional (15 Reportes) vía ${gatewayName}`, 'purchase', provider as any, checkoutId || undefined);
-          message = 'Se han acreditado 15 créditos profesionales con licencia de uso a tu monedero.';
-        } else if (service === 'faro_diario') {
-          title = '¡Suscripción a Faro Diario Activada!';
-          message = `Tu suscripción mensual a los audios matutinos personalizados de 45 segundos ha sido confirmada vía ${gatewayName}.`;
-        } else if (service === 'rectificacion') {
-          title = '¡Solicitud de Rectificación Recibida!';
-          message = 'Tu orden de Rectificación Biográfica ha sido recibida con éxito. El equipo iniciará la revisión con atacires en breve.';
-        } else {
-          message = `Tu pago vía ${gatewayName} ha sido verificado. Tus créditos están disponibles en tu cuenta.`;
-        }
+      const applyLocalPaymentNotice = (serverAdded?: number, serverBalance?: number) => {
+        if (!alreadyProcessed) {
+          if (typeof serverBalance === 'number') {
+            setCreditBalanceFromServer(serverBalance);
+            added = serverAdded || 0;
+          } else if (plan === 'pack_single' || plan === 'single') {
+            added = 1;
+            addCredits(1, `Compra 1 Reporte de Trayectoria Vital vía ${gatewayName}`, 'purchase', provider as any, checkoutId || undefined);
+            message = 'Se ha acreditado 1 informe de Trayectoria Vital a tu monedero.';
+          } else if (plan === 'pack5' || plan === 'pack_family') {
+            added = 5;
+            addCredits(5, `Compra Pack 5 Reportes de Análisis vía ${gatewayName}`, 'purchase', provider as any, checkoutId || undefined);
+            message = 'Se han acreditado 5 créditos para informes con IA a tu monedero.';
+          } else if (plan === 'pack15' || plan === 'pack_professional') {
+            added = 15;
+            addCredits(15, `Compra Pack Profesional (15 Reportes) vía ${gatewayName}`, 'purchase', provider as any, checkoutId || undefined);
+            message = 'Se han acreditado 15 créditos profesionales con licencia de uso a tu monedero.';
+          } else if (service === 'faro_diario' || service === 'service_faro_diario') {
+            title = '¡Suscripción a Faro Diario Activada!';
+            message = `Tu suscripción mensual a los audios matutinos personalizados ha sido confirmada vía ${gatewayName}.`;
+          } else if (service === 'rectificacion' || service === 'service_rectificacion') {
+            title = '¡Solicitud de Rectificación Recibida!';
+            message = 'Tu orden de Rectificación Biográfica ha sido recibida con éxito. El equipo iniciará la revisión con atacires en breve.';
+          } else {
+            message = `Tu pago vía ${gatewayName} ha sido verificado. Tus créditos están disponibles en tu cuenta.`;
+          }
 
-        // Si es Payphone con API, enviar confirmación al backend
-        if (provider === 'payphone' && params.get('id') && params.get('clientTransactionId')) {
-          fetch('/api/payphone/confirm', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              id: params.get('id'),
-              clientTransactionId: params.get('clientTransactionId'),
-              planId: plan,
-              serviceId: service,
-            }),
-          }).catch((err) => console.warn('Payphone auto-confirm error:', err));
-        }
-
-        // Si es PayPal con token de orden, capturarlo
-        if (provider === 'paypal' && params.get('token')) {
-          fetch('/api/paypal/capture-order', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              orderId: params.get('token'),
-              planId: plan,
-            }),
-          }).catch((err) => console.warn('PayPal auto-capture error:', err));
-        }
-
-        if (checkoutId) {
-          try {
-            sessionStorage.setItem(processedKey, 'true');
-          } catch (e) {
-            // ignore
+          if (checkoutId) {
+            try {
+              sessionStorage.setItem(processedKey, 'true');
+            } catch (e) {
+              // ignore
+            }
           }
         }
-      }
 
-      setPaymentNotice({
-        type: 'success',
-        title,
-        message,
-        creditsAdded: added > 0 ? added : undefined,
-      });
+        setPaymentNotice({
+          type: 'success',
+          title,
+          message,
+          creditsAdded: added > 0 ? added : undefined,
+        });
+      };
+
+      const ppId = params.get('id');
+      const ppClientTxId = params.get('clientTransactionId');
+      const paypalOrderToken = params.get('token');
+
+      if (!alreadyProcessed && provider === 'payphone' && ppId && ppClientTxId) {
+        fetch('/api/payphone/confirm', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: ppId,
+            clientTransactionId: ppClientTxId,
+            planId: plan,
+            serviceId: service,
+          }),
+        })
+          .then((r) => r.json())
+          .then((data) => {
+            if (data?.success) {
+              applyLocalPaymentNotice(data.creditsAdded, data.balance);
+            } else {
+              setPaymentNotice({
+                type: 'cancelled',
+                title: 'Verificación de Payphone Pendiente',
+                message: data?.error || 'No se pudo confirmar la transacción con Payphone.',
+              });
+            }
+          })
+          .catch((err) => {
+            console.warn('Payphone auto-confirm error:', err);
+          });
+      } else if (!alreadyProcessed && provider === 'paypal' && paypalOrderToken) {
+        fetch('/api/paypal/capture-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            orderId: paypalOrderToken,
+            planId: plan,
+          }),
+        })
+          .then((r) => r.json())
+          .then((data) => {
+            if (data?.success) {
+              applyLocalPaymentNotice(data.creditsAdded, data.balance);
+            } else {
+              setPaymentNotice({
+                type: 'cancelled',
+                title: 'Captura de PayPal Pendiente',
+                message: data?.error || 'No se pudo confirmar el cobro en PayPal.',
+              });
+            }
+          })
+          .catch((err) => {
+            console.warn('PayPal auto-capture error:', err);
+          });
+      } else {
+        applyLocalPaymentNotice();
+      }
 
       // Limpiar query params de la URL de forma limpia
       try {
@@ -340,7 +377,7 @@ export default function App() {
               className="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer"
             >
               <Headphones className="w-3 h-3 text-emerald-400" />
-              <span>Suscripción ($7.99/mes)</span>
+              <span>7 días gratis • $7.99/mes</span>
             </button>
           </div>
         </div>
@@ -665,7 +702,7 @@ export default function App() {
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                          Suscripción Mensual
+                          7 Días Gratis
                         </span>
                         <MessageSquare className="w-4 h-4 text-emerald-400" />
                       </div>
@@ -673,10 +710,10 @@ export default function App() {
                         Faro Diario (Audio en WhatsApp)
                       </h3>
                       <p className="text-[11px] text-stone-400 leading-relaxed">
-                        Tránsitos activos, aspectos benéficos y clima del día. Nota de voz personalizada generada con IA cada mañana y enviada directamente a tu WhatsApp.
+                        Tránsitos activos, aspectos benéficos y clima del día. Nota de voz personalizada cada mañana en tu WhatsApp. Incluye 7 días de prueba sin costo.
                       </p>
                       <div className="text-emerald-300 font-bold text-sm pt-1">
-                        $7.99 USD <span className="text-[11px] font-normal text-stone-400">/ mes</span>
+                        $7.99 USD <span className="text-[11px] font-normal text-stone-400">/ mes tras prueba</span>
                       </div>
                     </div>
                     <div className="space-y-2 pt-2 border-t border-stone-800/80">
@@ -686,7 +723,7 @@ export default function App() {
                         className="w-full py-2 px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-stone-950 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                       >
                         <Headphones className="w-3.5 h-3.5" />
-                        <span>Suscribirme</span>
+                        <span>Probar 7 días gratis</span>
                       </button>
                       <button
                         type="button"

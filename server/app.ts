@@ -30,6 +30,7 @@ import {
   upsertSubscription,
   cancelSubscription,
   checkAndSyncSubscriptionStatus,
+  renewSubscriptionByExternalId,
 } from '../lib/subscriptions.js';
 import { getDailyAudio } from '../lib/dailyAudioCache.js';
 import { createAssistantRouter } from './assistant/webhook.js';
@@ -269,9 +270,9 @@ app.get(['/api/billing/config', '/billing/config'], (req, res) => {
       {
         id: 'service_faro_diario',
         name: 'Faro Diario - Suscripción Audio WhatsApp & Web',
-        tagline: 'Audio de sincronización vital matutino generado con IA',
+        tagline: 'Audio de sincronización vital matutino generado con IA (7 días gratis de prueba)',
         type: 'subscription',
-        typeLabel: 'Suscripción Mensual',
+        typeLabel: '7 días gratis • Luego $7.99/mes',
         price: 7.99,
         billingInterval: 'mes',
         netEstimateUsd: 7.35,
@@ -281,10 +282,11 @@ app.get(['/api/billing/config', '/billing/config'], (req, res) => {
         paypalPlanId: process.env.PAYPAL_PLAN_ID_FARO_DIARIO || null,
         deliverable: 'Nota de voz matutina en WhatsApp y reproductor web privado (Nodo Lunar + Septenio + Nodo Anual + Tránsitos del día)',
         features: [
+          '7 días de prueba sin costo en PayPal antes del primer cobro mensual',
           'Nota de voz matutina personalizada generada cada día con IA',
           'Síntesis activa: Nodo Lunar + Septenio + Nodo Anual + Tránsitos diarios',
           'Entrega matutina directa a tu WhatsApp y reproductor web',
-          'Suscripción mensual recurrente vía PayPal ($7.99/mes) o Payphone Ecuador',
+          'Suscripción mensual recurrente vía PayPal ($7.99/mes tras la prueba) o Payphone Ecuador',
         ],
       },
       {
@@ -561,16 +563,11 @@ app.post(['/api/paypal/capture-order', '/paypal/capture-order'], async (req, res
       .trim()
       .toLowerCase();
 
+    const amountVal = parseFloat(captureData.purchase_units?.[0]?.payments?.captures?.[0]?.amount?.value || '0');
     let creditsAdded = 0;
-    if (planId === 'pack_professional' || planId === 'pack15') creditsAdded = 15;
-    else if (planId === 'pack_family' || planId === 'pack5') creditsAdded = 5;
-    else if (planId === 'pack_single' || planId === 'single') creditsAdded = 1;
-    else {
-      const amountVal = parseFloat(captureData.purchase_units?.[0]?.payments?.captures?.[0]?.amount?.value || '0');
-      if (amountVal >= 25) creditsAdded = 15;
-      else if (amountVal >= 10) creditsAdded = 5;
-      else if (amountVal >= 3) creditsAdded = 1;
-    }
+    if (amountVal >= 25) creditsAdded = 15;
+    else if (amountVal >= 10) creditsAdded = 5;
+    else if (amountVal >= 3) creditsAdded = 1;
 
     let newBalance: number | undefined;
     if (payerEmail && creditsAdded > 0) {
@@ -609,9 +606,66 @@ app.post(['/api/paypal/capture-order', '/paypal/capture-order'], async (req, res
 // Receptor de Webhooks de PayPal (para suscripciones y pagos completados)
 app.post(['/api/paypal/webhook', '/paypal/webhook'], async (req, res) => {
   try {
+    const webhookId = process.env.PAYPAL_WEBHOOK_ID;
+    if (webhookId) {
+      const accessToken = await getPayPalAccessToken();
+      const transmissionId = req.headers['paypal-transmission-id'] as string | undefined;
+      const transmissionTime = req.headers['paypal-transmission-time'] as string | undefined;
+      const certUrl = req.headers['paypal-cert-url'] as string | undefined;
+      const authAlgo = req.headers['paypal-auth-algo'] as string | undefined;
+      const transmissionSig = req.headers['paypal-transmission-sig'] as string | undefined;
+
+      if (!accessToken || !transmissionId || !transmissionTime || !certUrl || !authAlgo || !transmissionSig) {
+        return res.status(401).json({ error: 'Cabeceras de firma de PayPal ausentes' });
+      }
+
+      const verifyRes = await fetch(`${getPayPalApiBase()}/v1/notifications/verify-webhook-signature`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          auth_algo: authAlgo,
+          cert_url: certUrl,
+          transmission_id: transmissionId,
+          transmission_sig: transmissionSig,
+          transmission_time: transmissionTime,
+          webhook_id: webhookId,
+          webhook_event: req.body,
+        }),
+      });
+      const verifyData = (await verifyRes.json()) as any;
+      if (!verifyRes.ok || verifyData?.verification_status !== 'SUCCESS') {
+        console.warn('[PayPal Webhook] Firma inválida rechazada:', verifyData);
+        return res.status(401).json({ error: 'Firma de webhook PayPal inválida' });
+      }
+    }
+
     const eventType = String(req.body?.event_type || '');
     const resource = req.body?.resource || {};
     console.log(`[PayPal Webhook] Evento recibido: ${eventType}`, { id: resource?.id });
+
+    const billingAgreementId = resource?.billing_agreement_id ? String(resource.billing_agreement_id) : null;
+    if (eventType === 'PAYMENT.SALE.COMPLETED' && billingAgreementId) {
+      try {
+        let nextEnd: string | undefined;
+        const accessToken = await getPayPalAccessToken();
+        if (accessToken) {
+          const subRes = await fetch(`${getPayPalApiBase()}/v1/billing/subscriptions/${billingAgreementId}`, {
+            headers: { Authorization: `Bearer ${accessToken}` },
+          });
+          if (subRes.ok) {
+            const subData = (await subRes.json()) as any;
+            nextEnd = subData?.billing_info?.next_billing_time || undefined;
+          }
+        }
+        await renewSubscriptionByExternalId(billingAgreementId, nextEnd);
+        console.log(`[PayPal Webhook] Renovación/cobro mensual aplicado a suscripción ${billingAgreementId}`);
+      } catch (renewErr: any) {
+        console.warn('[PayPal Webhook] Error renovando suscripción tras cobro:', renewErr?.message || renewErr);
+      }
+    }
 
     const customerEmail = String(
       resource?.subscriber?.email_address ||
@@ -638,7 +692,8 @@ app.post(['/api/paypal/webhook', '/paypal/webhook'], async (req, res) => {
           if (
             eventType === 'BILLING.SUBSCRIPTION.ACTIVATED' ||
             eventType === 'BILLING.SUBSCRIPTION.CREATED' ||
-            eventType === 'BILLING.SUBSCRIPTION.RE-ACTIVATED'
+            eventType === 'BILLING.SUBSCRIPTION.RE-ACTIVATED' ||
+            (eventType === 'BILLING.SUBSCRIPTION.UPDATED' && String(resource?.status || '').toUpperCase() === 'ACTIVE')
           ) {
             const subId = String(resource?.id || `sub_pp_${user.id}`);
             const planId = String(resource?.plan_id || 'faro_diario_mensual');
@@ -656,7 +711,7 @@ app.post(['/api/paypal/webhook', '/paypal/webhook'], async (req, res) => {
               currentPeriodEnd: nextBilling,
             });
             await checkAndSyncSubscriptionStatus(user.id);
-            console.log(`[PayPal Webhook] Suscripción activada para ${customerEmail}`);
+            console.log(`[PayPal Webhook] Suscripción activada/actualizada para ${customerEmail}`);
           } else if (
             eventType === 'BILLING.SUBSCRIPTION.CANCELLED' ||
             eventType === 'BILLING.SUBSCRIPTION.EXPIRED' ||
@@ -664,7 +719,7 @@ app.post(['/api/paypal/webhook', '/paypal/webhook'], async (req, res) => {
           ) {
             if (resource?.id) {
               await cancelSubscription(String(resource.id));
-              console.log(`[PayPal Webhook] Suscripción cancelada: ${resource.id}`);
+              console.log(`[PayPal Webhook] Suscripción cancelada/suspendida: ${resource.id}`);
             }
           } else if (eventType === 'PAYMENT.CAPTURE.COMPLETED' || eventType === 'CHECKOUT.ORDER.APPROVED') {
             const amountVal = parseFloat(resource?.amount?.value || '0');
@@ -785,30 +840,42 @@ app.post(['/api/payphone/confirm', '/payphone/confirm'], async (req, res) => {
     const { id, clientTransactionId, planId, serviceId, email } = req.body || {};
     const token = process.env.PAYPHONE_TOKEN;
 
+    if (!id || !clientTransactionId) {
+      return res.status(400).json({
+        success: false,
+        error: 'Se requieren id y clientTransactionId para confirmar el pago en Payphone.',
+      });
+    }
+
+    if (!token) {
+      return res.status(503).json({
+        success: false,
+        error: 'PAYPHONE_TOKEN no está configurado en el servidor para confirmar transacciones.',
+      });
+    }
+
     let isApproved = false;
+    let confirmedAmountCents = 0;
 
-    if (token && id && clientTransactionId) {
-      try {
-        const confirmRes = await fetch('https://pay.payphonetodoesposible.com/api/button/Confirm', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ id: Number(id), clientTxId: String(clientTransactionId) }),
-        });
+    try {
+      const confirmRes = await fetch('https://pay.payphonetodoesposible.com/api/button/Confirm', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ id: Number(id), clientTxId: String(clientTransactionId) }),
+      });
 
-        const confirmData = (await confirmRes.json()) as any;
-        if (confirmRes.ok && (confirmData.transactionStatus === 'Approved' || confirmData.statusCode === 3)) {
-          isApproved = true;
-        } else {
-          console.warn('[Payphone Confirm Failed]', confirmData);
-        }
-      } catch (err: any) {
-        console.warn('[Payphone Confirm Error]', err.message);
+      const confirmData = (await confirmRes.json()) as any;
+      if (confirmRes.ok && (confirmData.transactionStatus === 'Approved' || confirmData.statusCode === 3)) {
+        isApproved = true;
+        confirmedAmountCents = Number(confirmData.amount || 0);
+      } else {
+        console.warn('[Payphone Confirm Failed]', confirmData);
       }
-    } else {
-      isApproved = true;
+    } catch (err: any) {
+      console.warn('[Payphone Confirm Error]', err.message);
     }
 
     if (!isApproved) {
@@ -816,9 +883,15 @@ app.post(['/api/payphone/confirm', '/payphone/confirm'], async (req, res) => {
     }
 
     let creditsAdded = 0;
-    if (planId === 'pack_professional' || planId === 'pack15') creditsAdded = 15;
-    else if (planId === 'pack_family' || planId === 'pack5') creditsAdded = 5;
-    else if (planId === 'pack_single' || planId === 'single') creditsAdded = 1;
+    const isSubscription =
+      (serviceId === 'service_faro_diario' || planId === 'faro_diario') &&
+      confirmedAmountCents >= 700;
+
+    if (!isSubscription) {
+      if (confirmedAmountCents >= 2500) creditsAdded = 15;
+      else if (confirmedAmountCents >= 1200) creditsAdded = 5;
+      else if (confirmedAmountCents >= 300) creditsAdded = 1;
+    }
 
     const userEmail = String(email || '').trim().toLowerCase();
     let newBalance: number | undefined;
@@ -835,7 +908,7 @@ app.post(['/api/payphone/confirm', '/payphone/confirm'], async (req, res) => {
           });
         }
         if (user) {
-          if (serviceId === 'service_faro_diario' || planId === 'faro_diario') {
+          if (isSubscription) {
             await upsertSubscription({
               userId: user.id,
               subscriptionId: `payphone_${clientTransactionId || id || Date.now()}`,
@@ -872,14 +945,33 @@ app.post(['/api/payphone/confirm', '/payphone/confirm'], async (req, res) => {
 app.post(['/api/payphone/webhook', '/payphone/webhook'], async (req, res) => {
   try {
     const { id, clientTxId, clientTransactionId, transactionStatus, email, optionalParameter } = req.body || {};
-    console.log('[Payphone Webhook]', { id, clientTxId, transactionStatus });
+    const txId = clientTransactionId || clientTxId;
+    console.log('[Payphone Webhook]', { id, txId, transactionStatus });
 
-    if (transactionStatus === 'Approved') {
-      const userEmail = String(email || optionalParameter || '').trim().toLowerCase();
-      if (userEmail) {
-        let user = await getUserByEmail(userEmail);
-        if (user) {
-          await addUserCredits(user.id, 5); // Fallback créditos
+    const token = process.env.PAYPHONE_TOKEN;
+    if (transactionStatus === 'Approved' && token && id && txId) {
+      const confirmRes = await fetch('https://pay.payphonetodoesposible.com/api/button/Confirm', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ id: Number(id), clientTxId: String(txId) }),
+      });
+      const confirmData = (await confirmRes.json()) as any;
+      if (confirmRes.ok && (confirmData.transactionStatus === 'Approved' || confirmData.statusCode === 3)) {
+        const amountCents = Number(confirmData.amount || 0);
+        let credits = 0;
+        if (amountCents >= 2500) credits = 15;
+        else if (amountCents >= 1200) credits = 5;
+        else if (amountCents >= 300) credits = 1;
+
+        const userEmail = String(email || confirmData.email || optionalParameter || '').trim().toLowerCase();
+        if (userEmail && credits > 0) {
+          const user = await getUserByEmail(userEmail);
+          if (user) {
+            await addUserCredits(user.id, credits);
+          }
         }
       }
     }
@@ -1680,6 +1772,7 @@ export async function attachAppToServer(httpServer: http.Server) {
         viteInstance = await createViteServer({
           server: {
             middlewareMode: true,
+            ws: disableHmr ? false : undefined,
             hmr: disableHmr ? false : { server: httpServer },
             watch: disableHmr
               ? null
