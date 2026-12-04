@@ -531,7 +531,7 @@ export const DeepSynthesisCard: React.FC<DeepSynthesisCardProps> = ({
                 onClick={onOpenSubscriptionModal}
                 className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold text-xs shrink-0 flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md"
               >
-                <span>Activar Faro Diario ($7.99/mes)</span>
+                <span>Probar Faro Diario 7 días gratis ($7.99/mes)</span>
               </button>
             )}
           </div>
