@@ -887,6 +887,7 @@ export default function App() {
         onCreditsUpdated={(newBal) => setCreditBalance(newBal)}
         onOpenLegal={openLegalModal}
         initialTab={creditModalTab}
+        currentBirthData={birthData}
         onRequestSubscribeFaroDiario={(checkoutUrl, provider) => {
           setIsCreditModalOpen(false);
           openSubscriptionConfirmModal(checkoutUrl, provider);

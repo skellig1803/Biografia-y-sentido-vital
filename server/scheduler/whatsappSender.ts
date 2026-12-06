@@ -172,3 +172,76 @@ export async function sendDailyWhatsAppAudio(params: {
     };
   }
 }
+
+/**
+ * Envía un mensaje de texto directo por WhatsApp Cloud API (p. ej. alertas al administrador
+ * cuando un cliente solicita enlace de pago manual por Payphone).
+ */
+export async function sendWhatsAppNotification(params: {
+  toPhone?: string | null;
+  text: string;
+}): Promise<WhatsAppSendResult> {
+  const token = process.env.WHATSAPP_ACCESS_TOKEN;
+  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+
+  if (!token || !phoneNumberId) {
+    return {
+      sent: false,
+      skipped: true,
+      reason: 'WHATSAPP_ACCESS_TOKEN o WHATSAPP_PHONE_NUMBER_ID no configurados.',
+    };
+  }
+
+  const recipient = normalizeWhatsAppPhone(
+    params.toPhone || process.env.ADMIN_WHATSAPP || process.env.OWNER_WHATSAPP || '593999429478'
+  );
+  if (!recipient || recipient.length < 8) {
+    return {
+      sent: false,
+      skipped: true,
+      reason: 'Número de WhatsApp destino no válido.',
+    };
+  }
+
+  const graphVersion = process.env.WHATSAPP_API_VERSION || 'v21.0';
+  const endpoint = `https://graph.facebook.com/${graphVersion}/${phoneNumberId}/messages`;
+
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: recipient,
+        type: 'text',
+        text: {
+          preview_url: false,
+          body: params.text.slice(0, 4000),
+        },
+      }),
+    });
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => '');
+      return {
+        sent: false,
+        reason: `Meta WhatsApp API HTTP ${response.status}: ${errText}`,
+      };
+    }
+
+    const data: any = await response.json();
+    return {
+      sent: true,
+      messageId: data?.messages?.[0]?.id,
+    };
+  } catch (err: any) {
+    return {
+      sent: false,
+      reason: err?.message || String(err),
+    };
+  }
+}

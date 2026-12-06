@@ -20,6 +20,7 @@ import {
   getUserById,
   getUserByEmail,
   createUser,
+  updateUser,
   upsertUserProfile,
   getUserByEmailOrWhatsApp,
   addUserCredits,
@@ -38,7 +39,7 @@ import { runDailyAudioGeneration } from './scheduler/dailyAudioScheduler.js';
 import { computeDailyTransitsPoint4 } from './scheduler/dailyTransits.js';
 import { generateDailyAudio } from './scheduler/audioGenerator.js';
 import { getSignedAudioUrl } from './scheduler/audioStorage.js';
-import { sendDailyWhatsAppAudio } from './scheduler/whatsappSender.js';
+import { sendDailyWhatsAppAudio, sendWhatsAppNotification } from './scheduler/whatsappSender.js';
 
 dotenv.config();
 
@@ -187,19 +188,25 @@ app.get(['/api/billing/config', '/billing/config'], (req, res) => {
     process.env.PAYPHONE_URL_FARO_DIARIO
   );
 
+  const rawFaroUrl = process.env.PAYPAL_CHECKOUT_URL_FARO_DIARIO || null;
+  const extractedPlanFromUrl = rawFaroUrl?.match(/plan_id=([^&]+)/i)?.[1] || null;
+  const rawPlanId = process.env.PAYPAL_PLAN_ID_FARO_DIARIO || '';
+  const resolvedFaroPlanId =
+    rawPlanId && !rawPlanId.startsWith('PROD-') ? rawPlanId : extractedPlanFromUrl || rawPlanId || null;
+
+  const adminWhatsApp = (process.env.ADMIN_WHATSAPP || process.env.OWNER_WHATSAPP || '593999429478').replace(/[^\d]/g, '');
+
   res.json({
     primaryProvider: 'paypal',
     secondaryProvider: 'payphone',
+    payphoneMode: hasLivePayphone ? 'auto' : 'manual',
+    adminWhatsApp,
     currency: 'USD',
     paypalClientId: process.env.PAYPAL_CLIENT_ID || null,
     paypalMode: process.env.PAYPAL_MODE || 'live',
     hasLivePayPal,
     hasLivePayphone,
-    hasLivePolar: Boolean(
-      process.env.POLAR_CHECKOUT_URL_SINGLE ||
-      process.env.POLAR_CHECKOUT_URL_PACK5 ||
-      process.env.POLAR_ACCESS_TOKEN
-    ),
+    hasLivePolar: false,
     // 1. Paquetes de Créditos para "Faro Biográfico" (Reportes con IA)
     plans: [
       {
@@ -211,7 +218,7 @@ app.get(['/api/billing/config', '/billing/config'], (req, res) => {
         credits: 1,
         price: 3.99,
         netEstimateUsd: 3.49,
-        checkoutUrl: process.env.PAYPAL_CHECKOUT_URL_SINGLE || process.env.POLAR_CHECKOUT_URL_SINGLE || null,
+        checkoutUrl: process.env.PAYPAL_CHECKOUT_URL_SINGLE || null,
         paypalCheckoutUrl: process.env.PAYPAL_CHECKOUT_URL_SINGLE || null,
         payphoneCheckoutUrl: process.env.PAYPHONE_URL_SINGLE || null,
         features: [
@@ -233,7 +240,7 @@ app.get(['/api/billing/config', '/billing/config'], (req, res) => {
         netEstimateUsd: 14.10,
         popular: true,
         savingsPercent: 25,
-        checkoutUrl: process.env.PAYPAL_CHECKOUT_URL_PACK5 || process.env.POLAR_CHECKOUT_URL_PACK5 || null,
+        checkoutUrl: process.env.PAYPAL_CHECKOUT_URL_PACK5 || null,
         paypalCheckoutUrl: process.env.PAYPAL_CHECKOUT_URL_PACK5 || null,
         payphoneCheckoutUrl: process.env.PAYPHONE_URL_PACK5 || null,
         features: [
@@ -254,7 +261,7 @@ app.get(['/api/billing/config', '/billing/config'], (req, res) => {
         unitPriceUsd: 1.99,
         netEstimateUsd: 28.50,
         savingsPercent: 50,
-        checkoutUrl: process.env.PAYPAL_CHECKOUT_URL_PACK15 || process.env.POLAR_CHECKOUT_URL_PACK15 || null,
+        checkoutUrl: process.env.PAYPAL_CHECKOUT_URL_PACK15 || null,
         paypalCheckoutUrl: process.env.PAYPAL_CHECKOUT_URL_PACK15 || null,
         payphoneCheckoutUrl: process.env.PAYPHONE_URL_PACK15 || null,
         features: [
@@ -276,10 +283,10 @@ app.get(['/api/billing/config', '/billing/config'], (req, res) => {
         price: 7.99,
         billingInterval: 'mes',
         netEstimateUsd: 7.35,
-        checkoutUrl: process.env.PAYPAL_CHECKOUT_URL_FARO_DIARIO || process.env.POLAR_CHECKOUT_URL_FARO_DIARIO || null,
-        paypalCheckoutUrl: process.env.PAYPAL_CHECKOUT_URL_FARO_DIARIO || null,
+        checkoutUrl: rawFaroUrl,
+        paypalCheckoutUrl: rawFaroUrl,
         payphoneCheckoutUrl: process.env.PAYPHONE_URL_FARO_DIARIO || null,
-        paypalPlanId: process.env.PAYPAL_PLAN_ID_FARO_DIARIO || null,
+        paypalPlanId: resolvedFaroPlanId,
         deliverable: 'Nota de voz matutina en WhatsApp y reproductor web privado (Nodo Lunar + Septenio + Nodo Anual + Tránsitos del día)',
         features: [
           '7 días de prueba sin costo en PayPal antes del primer cobro mensual',
@@ -298,7 +305,7 @@ app.get(['/api/billing/config', '/billing/config'], (req, res) => {
         price: 80.00,
         netEstimateUsd: 76.50,
         deliverable: 'Entrega en 3 días laborables mediante revisión manual con atacires y formulario estructurado',
-        checkoutUrl: process.env.PAYPAL_CHECKOUT_URL_RECTIFICACION || process.env.POLAR_CHECKOUT_URL_RECTIFICACION || null,
+        checkoutUrl: process.env.PAYPAL_CHECKOUT_URL_RECTIFICACION || null,
         paypalCheckoutUrl: process.env.PAYPAL_CHECKOUT_URL_RECTIFICACION || null,
         payphoneCheckoutUrl: process.env.PAYPHONE_URL_RECTIFICACION || null,
         features: [
@@ -746,8 +753,169 @@ app.post(['/api/paypal/webhook', '/paypal/webhook'], async (req, res) => {
 });
 
 // ========================================================
-// PAYPHONE ECUADOR INTEGRATION (API & WEBHOOKS)
+// PAYPHONE ECUADOR INTEGRATION (API, WEBHOOKS & MANUAL WHATSAPP)
 // ========================================================
+
+// Registrar solicitud manual de pago Payphone en Supabase y notificar por WhatsApp al administrador
+app.post(['/api/payphone/request-manual', '/payphone/request-manual'], async (req, res) => {
+  try {
+    const {
+      planId,
+      serviceId,
+      email,
+      nombre,
+      name,
+      whatsapp,
+      fecha_nacimiento,
+      birthDate,
+      hora_nacimiento,
+      birthTime,
+      lugar_nacimiento,
+      placeName,
+      latitude,
+      longitude,
+      timezone,
+    } = req.body || {};
+
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const cleanName = String(nombre || name || '').trim();
+    const cleanWhatsapp = String(whatsapp || '').trim();
+
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      return res.status(400).json({ success: false, error: 'Ingresa un correo electrónico válido.' });
+    }
+    if (!cleanName || cleanName.length < 2) {
+      return res.status(400).json({ success: false, error: 'Ingresa tu nombre completo.' });
+    }
+    if (!cleanWhatsapp || cleanWhatsapp.replace(/[^\d]/g, '').length < 8) {
+      return res.status(400).json({
+        success: false,
+        error: 'Ingresa tu número de WhatsApp con código de país (ej. +593 99 942 9478).',
+      });
+    }
+
+    let itemLabel = '1 Reporte de Trayectoria Vital (1 crédito)';
+    let amountUsd = 3.99;
+    if (planId === 'pack_professional' || planId === 'pack15') {
+      itemLabel = 'Pack Profesional (15 Reportes / 15 créditos)';
+      amountUsd = 29.99;
+    } else if (planId === 'pack_family' || planId === 'pack5') {
+      itemLabel = 'Pack 5 Reportes de Análisis (5 créditos)';
+      amountUsd = 14.99;
+    } else if (serviceId === 'service_faro_diario' || planId === 'faro_diario') {
+      itemLabel = 'Faro Diario - Suscripción Mensual Audio WhatsApp & Web';
+      amountUsd = 7.99;
+    } else if (serviceId === 'service_rectificacion') {
+      itemLabel = 'Rectificación Biográfica de Carta Natal (Artesanal)';
+      amountUsd = 80.0;
+    }
+
+    let savedUser: any = null;
+    let dbWarning: string | null = null;
+    try {
+      const tokenData = extractRequestProfileToken(req);
+      const existing = await getUserByEmail(cleanEmail);
+      const birthVal = String(fecha_nacimiento || birthDate || '').trim().slice(0, 10);
+
+      if (!existing) {
+        savedUser = await upsertUserProfile({
+          email: cleanEmail,
+          nombre: cleanName,
+          fecha_nacimiento: birthVal || '1990-01-01',
+          hora_nacimiento: hora_nacimiento || birthTime || '12:00',
+          lugar_nacimiento: lugar_nacimiento || placeName || 'Ecuador',
+          latitude: typeof latitude === 'number' ? latitude : null,
+          longitude: typeof longitude === 'number' ? longitude : null,
+          timezone: timezone || 'America/Guayaquil',
+          whatsapp: cleanWhatsapp,
+          credits: 5,
+        });
+      } else if (tokenData && tokenData.userId === existing.id) {
+        savedUser = await upsertUserProfile({
+          email: cleanEmail,
+          nombre: cleanName,
+          fecha_nacimiento: birthVal || existing.fecha_nacimiento || '1990-01-01',
+          hora_nacimiento: hora_nacimiento || birthTime || existing.hora_nacimiento || '12:00',
+          lugar_nacimiento: lugar_nacimiento || placeName || existing.lugar_nacimiento || 'Ecuador',
+          latitude: typeof latitude === 'number' ? latitude : existing.latitude,
+          longitude: typeof longitude === 'number' ? longitude : existing.longitude,
+          timezone: timezone || existing.timezone || 'America/Guayaquil',
+          whatsapp: cleanWhatsapp,
+        });
+      } else {
+        // Usuario existente sin sesión verificada: actualizar WhatsApp solo si aún no tenía o coincide
+        if (!existing.whatsapp) {
+          savedUser = await updateUser(existing.id, {
+            whatsapp: cleanWhatsapp.replace(/[\s\-\(\)]/g, ''),
+            updated_at: new Date().toISOString(),
+          });
+        } else {
+          savedUser = existing;
+        }
+      }
+    } catch (dbErr: any) {
+      dbWarning = dbErr?.message || String(dbErr);
+      console.warn('[Payphone Manual] Error guardando usuario en Supabase:', dbWarning);
+    }
+
+    const adminPhone = (process.env.ADMIN_WHATSAPP || process.env.OWNER_WHATSAPP || '593999429478').replace(/[^\d]/g, '');
+    const birthSummary =
+      savedUser?.fecha_nacimiento && savedUser.fecha_nacimiento !== '1990-01-01'
+        ? `${savedUser.fecha_nacimiento} ${savedUser.hora_nacimiento || ''} (${savedUser.lugar_nacimiento || ''})`.trim()
+        : fecha_nacimiento || birthDate
+        ? `${fecha_nacimiento || birthDate} ${hora_nacimiento || birthTime || ''} (${lugar_nacimiento || placeName || ''})`.trim()
+        : 'Pendiente / Solo créditos';
+
+    const adminMessage =
+      `🔔 *Nueva Solicitud de Pago Manual — Payphone*\n\n` +
+      `• *Producto:* ${itemLabel}\n` +
+      `• *Valor:* $${amountUsd.toFixed(2)} USD\n` +
+      `• *Nombre:* ${cleanName}\n` +
+      `• *Email:* ${cleanEmail}\n` +
+      `• *WhatsApp cliente:* ${cleanWhatsapp}\n` +
+      `• *Datos natales:* ${birthSummary}\n` +
+      `• *ID Supabase:* ${savedUser?.id || 'No registrado'}\n\n` +
+      `Envía tu link de Payphone al cliente y luego activa su cuenta/créditos en Supabase.`;
+
+    const waResult = await sendWhatsAppNotification({
+      toPhone: adminPhone,
+      text: adminMessage,
+    });
+
+    if (!waResult.sent) {
+      console.warn('[Payphone Manual] Aviso WhatsApp Cloud API al admin no enviado:', waResult.reason);
+    }
+
+    const clientMessage =
+      `Hola, quiero completar mi pago por Payphone en Faro Biográfico:\n` +
+      `• Producto: ${itemLabel} ($${amountUsd.toFixed(2)} USD)\n` +
+      `• Nombre: ${cleanName}\n` +
+      `• Correo: ${cleanEmail}\n` +
+      `• Mi WhatsApp: ${cleanWhatsapp}\n` +
+      (birthSummary !== 'Pendiente / Solo créditos' ? `• Datos natales: ${birthSummary}\n` : '') +
+      `¿Me compartes el enlace de pago de Payphone por favor?`;
+
+    const clientWhatsAppUrl = `https://wa.me/${adminPhone}?text=${encodeURIComponent(clientMessage)}`;
+
+    return res.json({
+      success: true,
+      mode: 'manual_whatsapp',
+      itemLabel,
+      amountUsd,
+      userSaved: Boolean(savedUser),
+      userId: savedUser?.id || null,
+      whatsappNotified: waResult.sent,
+      clientWhatsAppUrl,
+      warning: dbWarning,
+    });
+  } catch (err: any) {
+    console.error('Error en /api/payphone/request-manual:', err);
+    return res.status(500).json({
+      success: false,
+      error: err?.message || 'Error registrando solicitud de pago Payphone',
+    });
+  }
+});
 
 // Crear o preparar transacción en Payphone (vía API o Enlace directo)
 app.post(['/api/payphone/create-payment', '/payphone/create-payment'], async (req, res) => {
