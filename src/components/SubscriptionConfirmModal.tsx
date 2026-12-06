@@ -55,6 +55,11 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
 
   const [isSaving, setIsSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [paypalSubUrl, setPaypalSubUrl] = useState<string | null>(null);
+  const [payphoneSubUrl, setPayphoneSubUrl] = useState<string | null>(null);
+  const [payphoneMode, setPayphoneMode] = useState<'auto' | 'manual'>('manual');
+  const [pendingExternalCheckoutUrl, setPendingExternalCheckoutUrl] = useState<string | null>(null);
+  const [manualWhatsAppUrl, setManualWhatsAppUrl] = useState<string | null>(null);
 
   // Audio preview state
   const [isGeneratingTestAudio, setIsGeneratingTestAudio] = useState(false);
@@ -78,8 +83,26 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
       }
       setStatusMsg(null);
       setTestAudioUrl(null);
+      setPendingExternalCheckoutUrl(null);
+      setManualWhatsAppUrl(null);
+
+      fetch('/api/billing/config')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((cfg) => {
+          if (cfg?.payphoneMode === 'auto' || cfg?.hasLivePayphone) {
+            setPayphoneMode('auto');
+          } else {
+            setPayphoneMode('manual');
+          }
+          const faro = cfg?.services?.find((s: any) => s.id === 'service_faro_diario');
+          if (faro) {
+            setPaypalSubUrl(faro.paypalCheckoutUrl || null);
+            setPayphoneSubUrl(faro.payphoneCheckoutUrl || null);
+          }
+        })
+        .catch(() => {});
     }
-  }, [isOpen, currentBirthData]);
+  }, [isOpen, currentBirthData, initialProvider]);
 
   if (!isOpen) return null;
 
@@ -223,34 +246,96 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
         });
       }
 
-      // Redirect to selected payment gateway
-      if (selectedProvider === 'payphone') {
+      const redirectOrShowCheckoutLink = (url: string) => {
         try {
-          const payphoneRes = await fetch('/api/payphone/create-payment', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              serviceId: 'service_faro_diario',
-              email: email.trim().toLowerCase(),
-              phoneNumber: whatsapp.trim(),
-              name: name.trim(),
-            }),
-          });
-          const payphoneData = await payphoneRes.json();
-          if (payphoneData.success && payphoneData.payUrl) {
-            window.open(payphoneData.payUrl, '_blank', 'noopener,noreferrer');
-            onClose();
+          if (typeof window !== 'undefined' && window.self === window.top) {
+            window.location.assign(url);
             return;
           }
-        } catch (e) {
-          console.warn('Payphone create-payment error, using fallback checkoutUrl:', e);
+        } catch {
+          // Cross-origin iframe
         }
+        setPendingExternalCheckoutUrl(url);
+        setStatusMsg({
+          type: 'success',
+          text: '¡Ficha guardada en Supabase! Haz clic en el botón verde de abajo para abrir la pasarela de pago.',
+        });
+      };
+
+      // Redirect to selected payment gateway
+      if (selectedProvider === 'payphone') {
+        const directPayphone = payphoneSubUrl || (checkoutUrl && checkoutUrl.includes('payphone') ? checkoutUrl : null);
+        if (directPayphone) {
+          redirectOrShowCheckoutLink(directPayphone);
+          return;
+        }
+
+        if (payphoneMode === 'auto') {
+          try {
+            const payphoneRes = await fetch('/api/payphone/create-payment', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                serviceId: 'service_faro_diario',
+                email: email.trim().toLowerCase(),
+                phoneNumber: whatsapp.trim(),
+                name: name.trim(),
+              }),
+            });
+            const payphoneData = await payphoneRes.json();
+            if (payphoneData.success && payphoneData.payUrl) {
+              redirectOrShowCheckoutLink(payphoneData.payUrl);
+              return;
+            }
+          } catch (e) {
+            console.warn('Payphone create-payment error:', e);
+          }
+        }
+
+        // Flujo manual con cuenta individual Payphone: guardar datos + enviar notificación por WhatsApp
+        const manualRes = await fetch('/api/payphone/request-manual', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            serviceId: 'service_faro_diario',
+            email: email.trim().toLowerCase(),
+            nombre: name.trim(),
+            whatsapp: whatsapp.trim(),
+            fecha_nacimiento: birthDate,
+            hora_nacimiento: birthTime || '12:00',
+            lugar_nacimiento: placeName || 'Ecuador',
+            latitude: latitude || 0,
+            longitude: longitude || 0,
+            timezone: currentBirthData.ianaTimeZone || 'America/Guayaquil',
+          }),
+        });
+        const manualData = await manualRes.json();
+        if (!manualRes.ok || !manualData.success) {
+          throw new Error(manualData?.error || 'No se pudo registrar la solicitud de Payphone.');
+        }
+
+        setManualWhatsAppUrl(manualData.clientWhatsAppUrl);
+        setStatusMsg({
+          type: 'success',
+          text: manualData.whatsappNotified
+            ? '¡Tus datos quedaron guardados y ya enviamos tu solicitud por WhatsApp! También puedes pulsar el botón verde abajo para abrir el chat directamente y recibir tu enlace de pago Payphone ($7.99 USD).'
+            : '¡Tus datos quedaron guardados en Supabase! Pulsa el botón verde de abajo para enviarnos tu mensaje por WhatsApp y recibir de inmediato tu enlace de cobro Payphone ($7.99 USD).',
+        });
+        return;
       }
 
-      // Fallback or PayPal checkout
-      const targetCheckout = checkoutUrl || (selectedProvider === 'paypal' ? 'https://www.paypal.com' : 'https://payphone.app');
-      window.open(targetCheckout, '_blank', 'noopener,noreferrer');
-      onClose();
+      const targetPayPalUrl =
+        paypalSubUrl || (checkoutUrl && checkoutUrl.includes('paypal.com') ? checkoutUrl : null);
+
+      if (!targetPayPalUrl) {
+        setStatusMsg({
+          type: 'error',
+          text: 'Tu ficha se guardó en Supabase, pero falta configurar PAYPAL_CHECKOUT_URL_FARO_DIARIO en las variables de entorno de Vercel.',
+        });
+        return;
+      }
+
+      redirectOrShowCheckoutLink(targetPayPalUrl);
     } catch (err: any) {
       setStatusMsg({
         type: 'error',
@@ -353,7 +438,9 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
                     {selectedProvider === 'payphone' && <Check className="w-3.5 h-3.5 text-amber-400" />}
                   </div>
                   <p className="text-[10px] text-stone-400 leading-tight">
-                    Tarjetas de débito/crédito locales de Ecuador y saldo de la App Payphone.
+                    {payphoneMode === 'manual' && !payphoneSubUrl
+                      ? 'Guardamos tus datos y coordinamos el enlace directo de Payphone por WhatsApp.'
+                      : 'Tarjetas de débito/crédito locales de Ecuador y saldo de la App Payphone.'}
                   </p>
                 </button>
               </div>
@@ -508,6 +595,43 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
             </div>
           )}
 
+          {pendingExternalCheckoutUrl && (
+            <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-between gap-3">
+              <span className="text-xs text-emerald-200 font-medium">
+                Pasarela lista para activar Faro Diario:
+              </span>
+              <a
+                href={pendingExternalCheckoutUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-4 py-2 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-stone-950 font-bold text-xs flex items-center gap-1.5 shrink-0"
+              >
+                <span>Ir a {selectedProvider === 'paypal' ? 'PayPal' : 'Payphone'}</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
+          )}
+
+          {manualWhatsAppUrl && (
+            <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-xs text-emerald-200">
+                <strong className="block text-emerald-300">Paso final para activar vía Payphone:</strong>
+                <span className="text-[11px] text-stone-300">
+                  Envía tu confirmación por WhatsApp para recibir el enlace de cobro y activar tu cuenta.
+                </span>
+              </div>
+              <a
+                href={manualWhatsAppUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-4 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold text-xs flex items-center justify-center gap-1.5 shrink-0"
+              >
+                <span>Solicitar enlace por WhatsApp</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
+          )}
+
           {/* Action buttons */}
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-stone-800">
             <button
@@ -515,7 +639,7 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
               onClick={onClose}
               className="px-4 py-2 rounded-xl text-xs text-stone-400 hover:text-stone-200 hover:bg-stone-800 transition-colors cursor-pointer"
             >
-              Cancelar
+              {manualWhatsAppUrl ? 'Cerrar' : 'Cancelar'}
             </button>
             <button
               type="submit"
@@ -532,6 +656,8 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
                   <span>
                     {selectedProvider === 'paypal'
                       ? 'Guardar y Probar 7 días gratis en PayPal'
+                      : payphoneMode === 'manual' && !payphoneSubUrl
+                      ? 'Guardar Datos y Solicitar Payphone ($7.99)'
                       : 'Guardar y Proceder a Payphone ($7.99/mes)'}
                   </span>
                   <ExternalLink className="w-3.5 h-3.5" />

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { BirthData } from '../types';
 import {
   PRICING_PLANS,
   PricingPlan,
@@ -7,6 +8,7 @@ import {
   addCredits,
   redeemPromoVoucher,
   getCreditBalance,
+  getProfileToken,
   INITIAL_WELCOME_CREDITS,
 } from '../utils/creditManager';
 import {
@@ -25,6 +27,9 @@ import {
   MessageSquare,
   Clock,
   Layers,
+  Phone,
+  Mail,
+  User,
 } from 'lucide-react';
 
 interface CreditModalProps {
@@ -34,6 +39,7 @@ interface CreditModalProps {
   onOpenLegal?: (tab?: 'terms' | 'refund' | 'privacy' | 'compliance' | 'polar_guide' | 'payment_guide') => void;
   initialTab?: 'credits' | 'services';
   onRequestSubscribeFaroDiario?: (checkoutUrl?: string | null, provider?: 'paypal' | 'payphone') => void;
+  currentBirthData?: BirthData;
 }
 
 export const CreditModal: React.FC<CreditModalProps> = ({
@@ -43,6 +49,7 @@ export const CreditModal: React.FC<CreditModalProps> = ({
   onOpenLegal,
   initialTab = 'credits',
   onRequestSubscribeFaroDiario,
+  currentBirthData,
 }) => {
   const [activeTab, setActiveTab] = useState<'credits' | 'services'>(initialTab);
   const [paymentGateway, setPaymentGateway] = useState<'paypal' | 'payphone'>('paypal');
@@ -60,9 +67,46 @@ export const CreditModal: React.FC<CreditModalProps> = ({
   const [isProcessing, setIsProcessing] = useState(false);
   const [purchaseSuccess, setPurchaseSuccess] = useState<string | null>(null);
   const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [pendingCheckoutLink, setPendingCheckoutLink] = useState<{ label: string; url: string } | null>(null);
+  const [payphoneMode, setPayphoneMode] = useState<'auto' | 'manual'>('manual');
+  const [manualPayphoneTarget, setManualPayphoneTarget] = useState<{
+    planId?: string;
+    serviceId?: string;
+    title: string;
+    priceUsd: number;
+  } | null>(null);
+  const [manualName, setManualName] = useState('');
+  const [manualEmail, setManualEmail] = useState('');
+  const [manualWhatsApp, setManualWhatsApp] = useState('');
+  const [manualSubmitting, setManualSubmitting] = useState(false);
+  const [manualWhatsAppUrl, setManualWhatsAppUrl] = useState<string | null>(null);
   const [hasLivePayPal, setHasLivePayPal] = useState(false);
   const [hasLivePayphone, setHasLivePayphone] = useState(false);
   const currentBalance = getCreditBalance();
+
+  useEffect(() => {
+    if (isOpen) {
+      setManualPayphoneTarget(null);
+      setManualWhatsAppUrl(null);
+      setPaymentError(null);
+      setPendingCheckoutLink(null);
+      if (currentBirthData && currentBirthData.name && currentBirthData.name !== 'Rudolf Steiner') {
+        setManualName(currentBirthData.name);
+      }
+    }
+  }, [isOpen, currentBirthData]);
+
+  const redirectToExternalCheckout = (url: string, label: string) => {
+    try {
+      if (typeof window !== 'undefined' && window.self === window.top) {
+        window.location.assign(url);
+        return;
+      }
+    } catch {
+      // Cross-origin iframe: fall back to direct anchor link inside modal
+    }
+    setPendingCheckoutLink({ url, label });
+  };
 
   // Fetch billing configuration from backend
   useEffect(() => {
@@ -78,9 +122,9 @@ export const CreditModal: React.FC<CreditModalProps> = ({
               return remote
                 ? {
                     ...p,
-                    checkoutUrl: remote.checkoutUrl,
-                    paypalCheckoutUrl: remote.paypalCheckoutUrl || remote.checkoutUrl,
-                    payphoneCheckoutUrl: remote.payphoneCheckoutUrl,
+                    checkoutUrl: remote.paypalCheckoutUrl || undefined,
+                    paypalCheckoutUrl: remote.paypalCheckoutUrl || undefined,
+                    payphoneCheckoutUrl: remote.payphoneCheckoutUrl || undefined,
                   }
                 : p;
             })
@@ -93,10 +137,10 @@ export const CreditModal: React.FC<CreditModalProps> = ({
               return remote
                 ? {
                     ...s,
-                    checkoutUrl: remote.checkoutUrl,
-                    paypalCheckoutUrl: remote.paypalCheckoutUrl || remote.checkoutUrl,
-                    payphoneCheckoutUrl: remote.payphoneCheckoutUrl,
-                    paypalPlanId: remote.paypalPlanId,
+                    checkoutUrl: remote.paypalCheckoutUrl || undefined,
+                    paypalCheckoutUrl: remote.paypalCheckoutUrl || undefined,
+                    payphoneCheckoutUrl: remote.payphoneCheckoutUrl || undefined,
+                    paypalPlanId: remote.paypalPlanId || undefined,
                     externalLink: remote.calendarUrl || s.externalLink,
                   }
                 : s;
@@ -104,7 +148,12 @@ export const CreditModal: React.FC<CreditModalProps> = ({
           );
         }
         if (data?.hasLivePayPal) setHasLivePayPal(true);
-        if (data?.hasLivePayphone) setHasLivePayphone(true);
+        if (data?.hasLivePayphone || data?.payphoneMode === 'auto') {
+          setHasLivePayphone(true);
+          setPayphoneMode('auto');
+        } else {
+          setPayphoneMode('manual');
+        }
       })
       .catch((err) => {
         console.warn('Could not load billing config:', err);
@@ -121,17 +170,18 @@ export const CreditModal: React.FC<CreditModalProps> = ({
     setIsProcessing(true);
     setPurchaseSuccess(null);
     setPaymentError(null);
+    setPendingCheckoutLink(null);
     setVoucherMsg(null);
 
     // 1. Caso PayPal
     if (paymentGateway === 'paypal') {
       if (plan.paypalCheckoutUrl) {
-        window.open(plan.paypalCheckoutUrl, '_blank', 'noopener,noreferrer');
+        redirectToExternalCheckout(plan.paypalCheckoutUrl, `Continuar al pago de "${plan.name}" en PayPal`);
         setIsProcessing(false);
         return;
       }
 
-      // Probar crear orden vía API REST de PayPal
+      // Crear orden vía API REST de PayPal
       try {
         const orderRes = await fetch('/api/paypal/create-order', {
           method: 'POST',
@@ -140,8 +190,13 @@ export const CreditModal: React.FC<CreditModalProps> = ({
         });
         const orderData = await orderRes.json();
         if (orderData.success && orderData.approvalUrl) {
-          window.open(orderData.approvalUrl, '_blank', 'noopener,noreferrer');
+          redirectToExternalCheckout(orderData.approvalUrl, `Continuar al pago de "${plan.name}" en PayPal`);
           setIsProcessing(false);
+          return;
+        }
+        if (orderData?.error) {
+          setIsProcessing(false);
+          setPaymentError(orderData.error);
           return;
         }
       } catch (e) {
@@ -152,35 +207,48 @@ export const CreditModal: React.FC<CreditModalProps> = ({
     // 2. Caso Payphone Ecuador
     if (paymentGateway === 'payphone') {
       if (plan.payphoneCheckoutUrl) {
-        window.open(plan.payphoneCheckoutUrl, '_blank', 'noopener,noreferrer');
+        redirectToExternalCheckout(plan.payphoneCheckoutUrl, `Continuar al pago de "${plan.name}" en Payphone`);
         setIsProcessing(false);
         return;
       }
 
-      // Probar crear transacción en Payphone
-      try {
-        const payphoneRes = await fetch('/api/payphone/create-payment', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ planId: plan.id }),
-        });
-        const payphoneData = await payphoneRes.json();
-        if (payphoneData.success && payphoneData.payUrl) {
-          window.open(payphoneData.payUrl, '_blank', 'noopener,noreferrer');
-          setIsProcessing(false);
-          return;
+      if (payphoneMode === 'auto') {
+        try {
+          const payphoneRes = await fetch('/api/payphone/create-payment', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ planId: plan.id }),
+          });
+          const payphoneData = await payphoneRes.json();
+          if (payphoneData.success && payphoneData.payUrl) {
+            redirectToExternalCheckout(payphoneData.payUrl, `Continuar al pago de "${plan.name}" en Payphone`);
+            setIsProcessing(false);
+            return;
+          }
+        } catch (e) {
+          console.warn('Payphone create-payment fallback:', e);
         }
-      } catch (e) {
-        console.warn('Payphone create-payment fallback:', e);
       }
+
+      // Cuenta individual Payphone: abrir formulario manual en el modal para guardar datos y enviar WhatsApp
+      setIsProcessing(false);
+      setManualWhatsAppUrl(null);
+      setManualPayphoneTarget({
+        planId: plan.id,
+        title: `${plan.name} (${plan.credits} ${plan.credits === 1 ? 'Crédito' : 'Créditos'})`,
+        priceUsd: plan.priceUsd,
+      });
+      return;
     }
 
-    // 3. Fallback de simulación solo en desarrollo local; en producción informar al usuario
+    // 3. Fallback solo en desarrollo local; en producción informar claramente
     const providerLabel = paymentGateway === 'paypal' ? 'PayPal Business' : 'Payphone Ecuador';
     if (!import.meta.env.DEV) {
       setIsProcessing(false);
       setPaymentError(
-        `La pasarela ${providerLabel} aún no tiene enlaces o credenciales activas para "${plan.name}". Configura las variables de pago en el servidor o contáctanos por WhatsApp.`
+        paymentGateway === 'payphone'
+          ? `Payphone aún no tiene credenciales o enlace configurado para "${plan.name}". Selecciona PayPal (Global) arriba o configura PAYPHONE_TOKEN / PAYPHONE_URL_* en Vercel.`
+          : `No se pudo iniciar el checkout en ${providerLabel} para "${plan.name}". Verifica las credenciales de PayPal en el servidor.`
       );
       return;
     }
@@ -202,30 +270,16 @@ export const CreditModal: React.FC<CreditModalProps> = ({
   };
 
   const handleServiceAction = async (service: ConsultingService) => {
+    setPaymentError(null);
+    setPendingCheckoutLink(null);
+
     if (service.id === 'service_faro_diario') {
       if (onRequestSubscribeFaroDiario) {
         const targetUrl =
-          paymentGateway === 'paypal'
-            ? service.paypalCheckoutUrl || service.checkoutUrl
-            : service.payphoneCheckoutUrl || service.checkoutUrl;
+          paymentGateway === 'paypal' ? service.paypalCheckoutUrl : service.payphoneCheckoutUrl;
         onRequestSubscribeFaroDiario(targetUrl, paymentGateway);
         return;
       }
-    }
-
-    if (paymentGateway === 'paypal' && service.paypalCheckoutUrl) {
-      window.open(service.paypalCheckoutUrl, '_blank', 'noopener,noreferrer');
-      return;
-    }
-
-    if (paymentGateway === 'payphone' && service.payphoneCheckoutUrl) {
-      window.open(service.payphoneCheckoutUrl, '_blank', 'noopener,noreferrer');
-      return;
-    }
-
-    if (service.checkoutUrl) {
-      window.open(service.checkoutUrl, '_blank', 'noopener,noreferrer');
-      return;
     }
 
     if (service.id === 'service_consultas') {
@@ -233,15 +287,142 @@ export const CreditModal: React.FC<CreditModalProps> = ({
         service.externalLink ||
         'https://wa.me/593999429478?text=' +
           encodeURIComponent('Hola, me gustaría coordinar una Consulta Privada Individual de Biografía Vital.');
-      window.open(waLink, '_blank', 'noopener,noreferrer');
+      redirectToExternalCheckout(waLink, 'Abrir chat de WhatsApp');
+      return;
+    }
+
+    if (paymentGateway === 'paypal') {
+      if (service.paypalCheckoutUrl) {
+        redirectToExternalCheckout(service.paypalCheckoutUrl, `Continuar al pago de "${service.name}" en PayPal`);
+        return;
+      }
+      try {
+        setIsProcessing(true);
+        const orderRes = await fetch('/api/paypal/create-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ serviceId: service.id }),
+        });
+        const orderData = await orderRes.json();
+        setIsProcessing(false);
+        if (orderData.success && orderData.approvalUrl) {
+          redirectToExternalCheckout(orderData.approvalUrl, `Continuar al pago de "${service.name}" en PayPal`);
+          return;
+        }
+      } catch (e) {
+        setIsProcessing(false);
+        console.warn('PayPal service order fallback:', e);
+      }
+    }
+
+    if (paymentGateway === 'payphone') {
+      if (service.payphoneCheckoutUrl) {
+        redirectToExternalCheckout(service.payphoneCheckoutUrl, `Continuar al pago de "${service.name}" en Payphone`);
+        return;
+      }
+      if (payphoneMode === 'auto') {
+        try {
+          setIsProcessing(true);
+          const payphoneRes = await fetch('/api/payphone/create-payment', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ serviceId: service.id }),
+          });
+          const payphoneData = await payphoneRes.json();
+          setIsProcessing(false);
+          if (payphoneData.success && payphoneData.payUrl) {
+            redirectToExternalCheckout(payphoneData.payUrl, `Continuar al pago de "${service.name}" en Payphone`);
+            return;
+          }
+        } catch (e) {
+          setIsProcessing(false);
+          console.warn('Payphone service payment fallback:', e);
+        }
+      }
+
+      setManualWhatsAppUrl(null);
+      setManualPayphoneTarget({
+        serviceId: service.id,
+        title: service.name,
+        priceUsd: service.priceUsd || 80,
+      });
       return;
     }
 
     setPaymentError(
-      `Para adquirir "${service.name}", configura el enlace de checkout o clave API de ${
-        paymentGateway === 'paypal' ? 'PayPal' : 'Payphone'
-      } en tus variables de entorno.`
+      paymentGateway === 'payphone'
+        ? `Payphone aún no tiene enlace o PAYPHONE_TOKEN configurado para "${service.name}". Puedes cambiar a PayPal arriba para pagar ahora.`
+        : `No se pudo generar el enlace de PayPal para "${service.name}". Verifica PAYPAL_CLIENT_ID y PAYPAL_CLIENT_SECRET.`
     );
+  };
+
+  const handleManualPayphoneSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!manualPayphoneTarget) return;
+    setPaymentError(null);
+    setPurchaseSuccess(null);
+
+    if (!manualName.trim() || manualName.trim().length < 2) {
+      setPaymentError('Por favor ingresa tu nombre completo para registrar la solicitud.');
+      return;
+    }
+    if (!manualEmail.trim() || !manualEmail.includes('@')) {
+      setPaymentError('Por favor ingresa un correo electrónico válido.');
+      return;
+    }
+    if (!manualWhatsApp.trim() || manualWhatsApp.trim().replace(/[^\d]/g, '').length < 8) {
+      setPaymentError('Por favor ingresa tu número de WhatsApp con código de país (ej. +593 99 942 9478).');
+      return;
+    }
+
+    setManualSubmitting(true);
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      const token = getProfileToken();
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
+      const isCustomChart =
+        currentBirthData && currentBirthData.name && currentBirthData.name !== 'Rudolf Steiner';
+
+      const res = await fetch('/api/payphone/request-manual', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          planId: manualPayphoneTarget.planId,
+          serviceId: manualPayphoneTarget.serviceId,
+          nombre: manualName.trim(),
+          email: manualEmail.trim().toLowerCase(),
+          whatsapp: manualWhatsApp.trim(),
+          ...(isCustomChart
+            ? {
+                fecha_nacimiento: currentBirthData.birthDate,
+                hora_nacimiento: currentBirthData.birthTime,
+                lugar_nacimiento: currentBirthData.placeName,
+                latitude: currentBirthData.latitude,
+                longitude: currentBirthData.longitude,
+                timezone: currentBirthData.ianaTimeZone || 'America/Guayaquil',
+              }
+            : {}),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data?.error || 'No se pudo registrar la solicitud.');
+      }
+
+      setManualWhatsAppUrl(data.clientWhatsAppUrl);
+      setPurchaseSuccess(
+        data.whatsappNotified
+          ? `¡Datos guardados en Supabase y solicitud enviada! Pulsa el botón verde abajo para recibir tu link Payphone por WhatsApp.`
+          : `¡Datos guardados en Supabase! Pulsa el botón verde abajo para enviarnos tu mensaje por WhatsApp y recibir tu link Payphone ($${manualPayphoneTarget.priceUsd.toFixed(2)} USD).`
+      );
+    } catch (err: any) {
+      setPaymentError(err?.message || 'Error al registrar solicitud manual de Payphone.');
+    } finally {
+      setManualSubmitting(false);
+    }
   };
 
   const handleRedeemVoucher = (e: React.FormEvent) => {
@@ -414,6 +595,116 @@ export const CreditModal: React.FC<CreditModalProps> = ({
                   </button>
                 </div>
               )}
+              {pendingCheckoutLink && (
+                <div className="p-4 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <span>Tu enlace de pago seguro está listo:</span>
+                  <a
+                    href={pendingCheckoutLink.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-stone-950 font-bold transition-colors shrink-0"
+                  >
+                    <span>{pendingCheckoutLink.label}</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              )}
+              {manualPayphoneTarget && activeTab === 'credits' && (
+                <form
+                  onSubmit={handleManualPayphoneSubmit}
+                  className="p-4 rounded-xl bg-stone-950 border border-emerald-500/40 space-y-3 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block">
+                        🇪🇨 Pago Directo Payphone Ecuador
+                      </span>
+                      <h4 className="font-serif font-bold text-sm text-stone-100 mt-0.5">
+                        {manualPayphoneTarget.title} — ${manualPayphoneTarget.priceUsd.toFixed(2)} USD
+                      </h4>
+                      <p className="text-[11px] text-stone-400 mt-0.5">
+                        Registra tu contacto para enviarte el enlace de pago de Payphone por WhatsApp y acreditar tus créditos de inmediato.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setManualPayphoneTarget(null);
+                        setManualWhatsAppUrl(null);
+                      }}
+                      className="text-stone-400 hover:text-stone-200 text-[11px] underline shrink-0 cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] text-stone-300 mb-1 flex items-center gap-1">
+                        <User className="w-3 h-3 text-amber-400" /> Nombre completo
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Tu nombre"
+                        value={manualName}
+                        onChange={(e) => setManualName(e.target.value)}
+                        className="w-full px-2.5 py-2 bg-stone-900 border border-stone-800 rounded-lg text-xs text-stone-100 focus:outline-none focus:border-emerald-500/60"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-stone-300 mb-1 flex items-center gap-1">
+                        <Mail className="w-3 h-3 text-amber-400" /> Correo electrónico
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        placeholder="tu-correo@ejemplo.com"
+                        value={manualEmail}
+                        onChange={(e) => setManualEmail(e.target.value)}
+                        className="w-full px-2.5 py-2 bg-stone-900 border border-stone-800 rounded-lg text-xs text-stone-100 focus:outline-none focus:border-emerald-500/60"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-stone-300 mb-1 flex items-center gap-1">
+                        <Phone className="w-3 h-3 text-emerald-400" /> WhatsApp
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        placeholder="+593 99 942 9478"
+                        value={manualWhatsApp}
+                        onChange={(e) => setManualWhatsApp(e.target.value)}
+                        className="w-full px-2.5 py-2 bg-stone-900 border border-emerald-500/40 rounded-lg text-xs text-stone-100 focus:outline-none focus:border-emerald-400"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                    {manualWhatsAppUrl ? (
+                      <a
+                        href={manualWhatsAppUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold text-xs flex items-center gap-1.5"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        <span>Enviar Solicitud por WhatsApp (+593 99 942 9478)</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    ) : (
+                      <button
+                        type="submit"
+                        disabled={manualSubmitting}
+                        className="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        <span>{manualSubmitting ? 'Registrando...' : 'Registrar y Pedir Enlace por WhatsApp'}</span>
+                      </button>
+                    )}
+                  </div>
+                </form>
+              )}
 
               {/* Pricing Cards Grid */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -545,6 +836,12 @@ export const CreditModal: React.FC<CreditModalProps> = ({
           {/* TAB 2: SERVICIOS CONTINUOS Y CONSULTORÍA */}
           {activeTab === 'services' && (
             <div className="space-y-4">
+              {purchaseSuccess && (
+                <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-3">
+                  <Check className="w-5 h-5 text-emerald-400 shrink-0" />
+                  <span>{purchaseSuccess}</span>
+                </div>
+              )}
               {paymentError && (
                 <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center justify-between gap-3">
                   <span>{paymentError}</span>
@@ -556,6 +853,116 @@ export const CreditModal: React.FC<CreditModalProps> = ({
                     Cerrar
                   </button>
                 </div>
+              )}
+              {pendingCheckoutLink && (
+                <div className="p-4 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <span>Tu enlace de pago seguro está listo:</span>
+                  <a
+                    href={pendingCheckoutLink.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-stone-950 font-bold transition-colors shrink-0"
+                  >
+                    <span>{pendingCheckoutLink.label}</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              )}
+              {manualPayphoneTarget && activeTab === 'services' && (
+                <form
+                  onSubmit={handleManualPayphoneSubmit}
+                  className="p-4 rounded-xl bg-stone-950 border border-emerald-500/40 space-y-3 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block">
+                        🇪🇨 Pago Directo Payphone Ecuador
+                      </span>
+                      <h4 className="font-serif font-bold text-sm text-stone-100 mt-0.5">
+                        {manualPayphoneTarget.title} — ${manualPayphoneTarget.priceUsd.toFixed(2)} USD
+                      </h4>
+                      <p className="text-[11px] text-stone-400 mt-0.5">
+                        Registra tu contacto para enviarte el enlace de pago de Payphone por WhatsApp y coordinar tu servicio de inmediato.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setManualPayphoneTarget(null);
+                        setManualWhatsAppUrl(null);
+                      }}
+                      className="text-stone-400 hover:text-stone-200 text-[11px] underline shrink-0 cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] text-stone-300 mb-1 flex items-center gap-1">
+                        <User className="w-3 h-3 text-amber-400" /> Nombre completo
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Tu nombre"
+                        value={manualName}
+                        onChange={(e) => setManualName(e.target.value)}
+                        className="w-full px-2.5 py-2 bg-stone-900 border border-stone-800 rounded-lg text-xs text-stone-100 focus:outline-none focus:border-emerald-500/60"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-stone-300 mb-1 flex items-center gap-1">
+                        <Mail className="w-3 h-3 text-amber-400" /> Correo electrónico
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        placeholder="tu-correo@ejemplo.com"
+                        value={manualEmail}
+                        onChange={(e) => setManualEmail(e.target.value)}
+                        className="w-full px-2.5 py-2 bg-stone-900 border border-stone-800 rounded-lg text-xs text-stone-100 focus:outline-none focus:border-emerald-500/60"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-stone-300 mb-1 flex items-center gap-1">
+                        <Phone className="w-3 h-3 text-emerald-400" /> WhatsApp
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        placeholder="+593 99 942 9478"
+                        value={manualWhatsApp}
+                        onChange={(e) => setManualWhatsApp(e.target.value)}
+                        className="w-full px-2.5 py-2 bg-stone-900 border border-emerald-500/40 rounded-lg text-xs text-stone-100 focus:outline-none focus:border-emerald-400"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                    {manualWhatsAppUrl ? (
+                      <a
+                        href={manualWhatsAppUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold text-xs flex items-center gap-1.5"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        <span>Enviar Solicitud por WhatsApp (+593 99 942 9478)</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    ) : (
+                      <button
+                        type="submit"
+                        disabled={manualSubmitting}
+                        className="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        <span>{manualSubmitting ? 'Registrando...' : 'Registrar y Pedir Enlace por WhatsApp'}</span>
+                      </button>
+                    )}
+                  </div>
+                </form>
               )}
               <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 flex items-start gap-3 text-xs">
                 <Compass className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
