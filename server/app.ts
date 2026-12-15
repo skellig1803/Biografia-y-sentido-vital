@@ -34,12 +34,22 @@ import {
   renewSubscriptionByExternalId,
 } from '../lib/subscriptions.js';
 import { getDailyAudio } from '../lib/dailyAudioCache.js';
+import {
+  upsertPushSubscription,
+  removePushSubscription,
+  getPushSubscriptionsForUser,
+  getUserNotificationPrefs,
+  updateUserNotificationPrefs,
+} from '../lib/pushSubscriptions.js';
 import { createAssistantRouter } from './assistant/webhook.js';
 import { runDailyAudioGeneration } from './scheduler/dailyAudioScheduler.js';
 import { computeDailyTransitsPoint4 } from './scheduler/dailyTransits.js';
 import { generateDailyAudio } from './scheduler/audioGenerator.js';
 import { getSignedAudioUrl } from './scheduler/audioStorage.js';
-import { sendDailyWhatsAppAudio, sendWhatsAppNotification } from './scheduler/whatsappSender.js';
+import {
+  isWebPushConfigured,
+  sendWebPushToSubscription,
+} from './scheduler/webPushSender.js';
 
 dotenv.config();
 
@@ -146,11 +156,6 @@ app.get(['/api/health', '/health'], (req, res) => {
         process.env.PAYPHONE_URL_PACK5 ||
         process.env.PAYPHONE_URL_FARO_DIARIO
       ),
-      polar: Boolean(
-        process.env.POLAR_ACCESS_TOKEN ||
-        process.env.POLAR_ORGANIZATION_SLUG ||
-        process.env.POLAR_CHECKOUT_URL_SINGLE
-      ),
     },
     hasPayPal: Boolean(
       process.env.PAYPAL_CLIENT_ID ||
@@ -163,9 +168,6 @@ app.get(['/api/health', '/health'], (req, res) => {
       process.env.PAYPHONE_URL_SINGLE ||
       process.env.PAYPHONE_URL_PACK5 ||
       process.env.PAYPHONE_URL_FARO_DIARIO
-    ),
-    hasWhatsApp: Boolean(
-      process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID
     ),
     supabase: getSupabaseConfigDiagnostic(),
     paypalMode: process.env.PAYPAL_MODE || 'live',
@@ -194,19 +196,15 @@ app.get(['/api/billing/config', '/billing/config'], (req, res) => {
   const resolvedFaroPlanId =
     rawPlanId && !rawPlanId.startsWith('PROD-') ? rawPlanId : extractedPlanFromUrl || rawPlanId || null;
 
-  const adminWhatsApp = (process.env.ADMIN_WHATSAPP || process.env.OWNER_WHATSAPP || '593999429478').replace(/[^\d]/g, '');
-
   res.json({
     primaryProvider: 'paypal',
     secondaryProvider: 'payphone',
     payphoneMode: hasLivePayphone ? 'auto' : 'manual',
-    adminWhatsApp,
     currency: 'USD',
     paypalClientId: process.env.PAYPAL_CLIENT_ID || null,
     paypalMode: process.env.PAYPAL_MODE || 'live',
     hasLivePayPal,
     hasLivePayphone,
-    hasLivePolar: false,
     // 1. Paquetes de Créditos para "Faro Biográfico" (Reportes con IA)
     plans: [
       {
@@ -392,26 +390,6 @@ function verifyProfileToken(token?: string | null): { userId: string; email: str
 function extractRequestProfileToken(req: express.Request): { userId: string; email: string } | null {
   const authHeader = (req.headers['authorization'] || req.headers['x-profile-token']) as string | undefined;
   return verifyProfileToken(authHeader);
-}
-
-function resolveCreditsForOrder(eventData: any): number {
-  const productId = String(eventData?.product_id || eventData?.product?.id || '').trim();
-  const productName = String(eventData?.product?.name || eventData?.product_name || '').toLowerCase();
-  const amountCents = Number(eventData?.amount ?? eventData?.total_amount ?? 0);
-
-  if (process.env.POLAR_PRODUCT_ID_PACK15 && productId === process.env.POLAR_PRODUCT_ID_PACK15) return 15;
-  if (process.env.POLAR_PRODUCT_ID_PACK5 && productId === process.env.POLAR_PRODUCT_ID_PACK5) return 5;
-  if (process.env.POLAR_PRODUCT_ID_PACK1 && productId === process.env.POLAR_PRODUCT_ID_PACK1) return 1;
-
-  if (productName.includes('15') || productName.includes('profesional')) return 15;
-  if (productName.includes('5') || productName.includes('pack 5') || productName.includes('familiar')) return 5;
-  if (productName.includes('1 reporte') || productName.includes('trayectoria')) return 1;
-
-  // Respaldo por monto en centavos USD ($29.99 / $14.99 / $3.99)
-  if (amountCents >= 2500 && amountCents < 5000) return 15;
-  if (amountCents >= 1200 && amountCents < 2500) return 5;
-  if (amountCents >= 300 && amountCents < 700) return 1;
-  return 0;
 }
 
 // ========================================================
@@ -858,54 +836,13 @@ app.post(['/api/payphone/request-manual', '/payphone/request-manual'], async (re
       console.warn('[Payphone Manual] Error guardando usuario en Supabase:', dbWarning);
     }
 
-    const adminPhone = (process.env.ADMIN_WHATSAPP || process.env.OWNER_WHATSAPP || '593999429478').replace(/[^\d]/g, '');
-    const birthSummary =
-      savedUser?.fecha_nacimiento && savedUser.fecha_nacimiento !== '1990-01-01'
-        ? `${savedUser.fecha_nacimiento} ${savedUser.hora_nacimiento || ''} (${savedUser.lugar_nacimiento || ''})`.trim()
-        : fecha_nacimiento || birthDate
-        ? `${fecha_nacimiento || birthDate} ${hora_nacimiento || birthTime || ''} (${lugar_nacimiento || placeName || ''})`.trim()
-        : 'Pendiente / Solo créditos';
-
-    const adminMessage =
-      `🔔 *Nueva Solicitud de Pago Manual — Payphone*\n\n` +
-      `• *Producto:* ${itemLabel}\n` +
-      `• *Valor:* $${amountUsd.toFixed(2)} USD\n` +
-      `• *Nombre:* ${cleanName}\n` +
-      `• *Email:* ${cleanEmail}\n` +
-      `• *WhatsApp cliente:* ${cleanWhatsapp}\n` +
-      `• *Datos natales:* ${birthSummary}\n` +
-      `• *ID Supabase:* ${savedUser?.id || 'No registrado'}\n\n` +
-      `Envía tu link de Payphone al cliente y luego activa su cuenta/créditos en Supabase.`;
-
-    const waResult = await sendWhatsAppNotification({
-      toPhone: adminPhone,
-      text: adminMessage,
-    });
-
-    if (!waResult.sent) {
-      console.warn('[Payphone Manual] Aviso WhatsApp Cloud API al admin no enviado:', waResult.reason);
-    }
-
-    const clientMessage =
-      `Hola, quiero completar mi pago por Payphone en Faro Biográfico:\n` +
-      `• Producto: ${itemLabel} ($${amountUsd.toFixed(2)} USD)\n` +
-      `• Nombre: ${cleanName}\n` +
-      `• Correo: ${cleanEmail}\n` +
-      `• Mi WhatsApp: ${cleanWhatsapp}\n` +
-      (birthSummary !== 'Pendiente / Solo créditos' ? `• Datos natales: ${birthSummary}\n` : '') +
-      `¿Me compartes el enlace de pago de Payphone por favor?`;
-
-    const clientWhatsAppUrl = `https://wa.me/${adminPhone}?text=${encodeURIComponent(clientMessage)}`;
-
     return res.json({
       success: true,
-      mode: 'manual_whatsapp',
+      mode: 'manual_email',
       itemLabel,
       amountUsd,
       userSaved: Boolean(savedUser),
       userId: savedUser?.id || null,
-      whatsappNotified: waResult.sent,
-      clientWhatsAppUrl,
       warning: dbWarning,
     });
   } catch (err: any) {
@@ -1151,135 +1088,7 @@ app.post(['/api/payphone/webhook', '/payphone/webhook'], async (req, res) => {
   }
 });
 
-// Polar.sh Webhook receiver (for order.created, subscription.created, etc.)
-app.post(['/api/polar/webhook', '/polar/webhook', '/api/billing/webhook'], async (req, res) => {
-  try {
-    const webhookSecret = process.env.POLAR_WEBHOOK_SECRET || process.env.LEMONSQUEEZY_WEBHOOK_SECRET;
-    const signature = (req.headers['webhook-signature'] || req.headers['x-signature'] || req.headers['x-polar-signature']) as string;
-    const webhookId = req.headers['webhook-id'] as string;
-    const webhookTimestamp = req.headers['webhook-timestamp'] as string;
-
-    if (webhookSecret) {
-      if (!signature) {
-        return res.status(401).json({ error: 'Firma de webhook ausente' });
-      }
-      const rawPayload = JSON.stringify(req.body);
-      const toSign = webhookId && webhookTimestamp ? `${webhookId}.${webhookTimestamp}.${rawPayload}` : rawPayload;
-
-      // Soportar secreto plano o secreto Standard Webhooks con prefijo whsec_
-      const secretCandidates: Array<string | Buffer> = [webhookSecret];
-      if (webhookSecret.startsWith('whsec_')) {
-        secretCandidates.push(Buffer.from(webhookSecret.slice(6), 'base64'));
-      }
-
-      let matches = false;
-      for (const secretKey of secretCandidates) {
-        const computedHex = crypto.createHmac('sha256', secretKey).update(toSign).digest('hex');
-        const computedBase64 = crypto.createHmac('sha256', secretKey).update(toSign).digest('base64');
-        if (
-          signature === computedHex ||
-          signature === computedBase64 ||
-          signature.includes(computedBase64) ||
-          signature.includes(computedHex)
-        ) {
-          matches = true;
-          break;
-        }
-      }
-
-      if (!matches) {
-        console.warn('[Polar Webhook] Firma inválida rechazada.');
-        return res.status(401).json({ error: 'Firma de webhook inválida' });
-      }
-    }
-
-    const eventType = String(req.body?.type || req.body?.event || req.body?.meta?.event_name || 'polar.event');
-    const eventData = req.body?.data || req.body;
-    const customerEmail = String(
-      eventData?.customer?.email || eventData?.customer_email || eventData?.user?.email || ''
-    )
-      .trim()
-      .toLowerCase();
-
-    console.log(`[Polar Webhook] Evento recibido: ${eventType}`, {
-      id: eventData?.id,
-      customerEmail,
-      productId: eventData?.product_id,
-      productName: eventData?.product?.name,
-    });
-
-    // Sincronización con Supabase si hay correo del cliente y credenciales de DB
-    if (customerEmail) {
-      try {
-        let user = await getUserByEmail(customerEmail);
-
-        // Si el usuario pagó en Polar sin haber guardado su ficha antes, crear registro base para no perder el pago
-        if (!user && (eventType.includes('subscription') || eventType.includes('order'))) {
-          user = await createUser({
-            email: customerEmail,
-            nombre: eventData?.customer?.name || customerEmail.split('@')[0],
-            fecha_nacimiento: '1990-01-01',
-            suscripcion_activa: false,
-          });
-        }
-
-        if (user) {
-          if (
-            eventType === 'subscription.created' ||
-            eventType === 'subscription.active' ||
-            eventType === 'subscription.updated' ||
-            eventType === 'subscription.uncanceled'
-          ) {
-            const subStatusRaw = String(eventData?.status || 'active').toLowerCase();
-            const mappedStatus =
-              subStatusRaw === 'canceled' || subStatusRaw === 'cancelled'
-                ? 'cancelled'
-                : subStatusRaw === 'past_due'
-                ? 'past_due'
-                : subStatusRaw === 'expired' || subStatusRaw === 'revoked'
-                ? 'expired'
-                : 'active';
-
-            const periodStart = eventData?.current_period_start || new Date().toISOString();
-            const periodEnd =
-              eventData?.current_period_end ||
-              new Date(Date.now() + 31 * 24 * 60 * 60 * 1000).toISOString();
-
-            await upsertSubscription({
-              userId: user.id,
-              polarSubscriptionId: String(eventData?.id || `sub_${user.id}`),
-              polarOrderId: eventData?.order_id ? String(eventData.order_id) : undefined,
-              planId: String(eventData?.product_id || 'faro_diario_mensual'),
-              status: mappedStatus,
-              currentPeriodStart: periodStart,
-              currentPeriodEnd: periodEnd,
-            });
-            await checkAndSyncSubscriptionStatus(user.id);
-          } else if (eventType === 'subscription.canceled' || eventType === 'subscription.revoked') {
-            if (eventData?.id) {
-              await cancelSubscription(String(eventData.id));
-            }
-          } else if (eventType === 'order.created' || eventType === 'order.paid') {
-            const creditsToAdd = resolveCreditsForOrder(eventData);
-            if (creditsToAdd > 0) {
-              await addUserCredits(user.id, creditsToAdd);
-              console.log(`[Polar Webhook] +${creditsToAdd} créditos acreditados en Supabase a ${customerEmail}`);
-            }
-          }
-        }
-      } catch (dbErr: any) {
-        console.warn('[Polar Webhook] Advertencia al sincronizar evento con Supabase:', dbErr?.message || dbErr);
-      }
-    }
-
-    return res.json({ received: true, event: eventType, provider: 'polar' });
-  } catch (err: any) {
-    console.error('Error in Polar webhook:', err);
-    return res.status(500).json({ error: 'Error procesando webhook Polar' });
-  }
-});
-
-// Guardar o actualizar perfil natal del usuario + WhatsApp (protegido contra suplantación)
+// Guardar o actualizar perfil natal del usuario (protegido contra suplantación)
 app.post(['/api/user/profile', '/user/profile'], async (req, res) => {
   try {
     const {
@@ -1866,60 +1675,173 @@ app.all(['/api/scheduler/run-daily', '/scheduler/run-daily'], async (req, res) =
   }
 });
 
-// Endpoint protegido para verificar el envío real de WhatsApp a un número de prueba
-app.post(['/api/scheduler/test-whatsapp', '/scheduler/test-whatsapp'], async (req, res) => {
-  const secret = process.env.CRON_SECRET || process.env.SCHEDULER_SECRET;
-  const authHeader = req.headers['authorization'];
-  const tokenData = extractRequestProfileToken(req);
+// ========================================================
+// WEB PUSH (VAPID) & PREFERENCIAS DE CANALES FARO DIARIO
+// ========================================================
 
-  const hasValidSecret =
-    Boolean(secret) &&
-    (authHeader === `Bearer ${process.env.CRON_SECRET}` ||
-      authHeader === `Bearer ${process.env.SCHEDULER_SECRET}`);
+// 1. Obtener clave pública VAPID para suscribir el navegador (nunca expone la clave privada)
+app.get(['/api/notifications/vapid-public-key', '/notifications/vapid-public-key'], (_req, res) => {
+  const publicKey = process.env.VAPID_PUBLIC_KEY?.trim() || null;
+  return res.json({
+    success: true,
+    configured: isWebPushConfigured(),
+    publicKey,
+  });
+});
 
-  if (!hasValidSecret && !tokenData) {
-    return res.status(401).json({
-      success: false,
-      error: 'Autorización requerida (Bearer SCHEDULER_SECRET/CRON_SECRET o sesión de perfil).',
-    });
-  }
-
+// 2. Guardar o actualizar una suscripción Web Push del navegador
+app.post(['/api/notifications/push/subscribe', '/notifications/push/subscribe'], async (req, res) => {
   try {
-    const { toPhone, nombre, fecha_nacimiento, hora_nacimiento, lugar_nacimiento, latitude, longitude, timezone } = req.body || {};
-    if (!toPhone || String(toPhone).trim().length < 8) {
-      return res.status(400).json({ success: false, error: 'Ingresa un número toPhone con código de país (ej. +593999429478).' });
+    const { subscription, email } = req.body || {};
+    const endpoint = subscription?.endpoint;
+    const p256dh = subscription?.keys?.p256dh;
+    const auth = subscription?.keys?.auth;
+
+    if (!endpoint || !p256dh || !auth) {
+      return res.status(400).json({
+        success: false,
+        error: 'Suscripción Web Push incompleta (faltan endpoint o keys).',
+      });
     }
 
-    const userForCalc = {
-      id: tokenData?.userId || 'wa_test',
-      nombre: nombre || 'Viajero de la Vida',
-      fecha_nacimiento: fecha_nacimiento || '1990-05-15',
-      hora_nacimiento: hora_nacimiento || '12:00',
-      lugar_nacimiento: lugar_nacimiento || 'Quito, Ecuador',
-      latitude: typeof latitude === 'number' ? latitude : -0.1807,
-      longitude: typeof longitude === 'number' ? longitude : -78.4678,
-      timezone: timezone || 'America/Guayaquil',
-    };
-
-    const transits = await computeDailyTransitsPoint4(userForCalc, new Date());
-    const scriptText = transits.sintesisAudioMatutino || transits.textoPunto4;
-    const appUrl = process.env.APP_URL || 'https://www.farobiografico.com';
-
-    const waRes = await sendDailyWhatsAppAudio({
-      toPhone: String(toPhone),
-      userName: userForCalc.nombre,
-      fecha: transits.fecha,
-      audioUrl: appUrl,
-      scriptText,
+    const tokenData = extractRequestProfileToken(req);
+    const saved = await upsertPushSubscription({
+      userId: tokenData?.userId || null,
+      email: tokenData?.email || email || null,
+      endpoint,
+      p256dh,
+      auth,
+      userAgent: req.headers['user-agent'] || null,
     });
 
-    return res.status(waRes.sent ? 200 : 400).json({
-      success: waRes.sent,
-      ...waRes,
-      fecha: transits.fecha,
-    });
+    if (tokenData?.userId) {
+      await updateUserNotificationPrefs(tokenData.userId, { notify_web_push: true }).catch(() => {});
+    }
+
+    return res.json({ success: true, id: saved.id });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err?.message || String(err) });
+    console.error('[Push Subscribe] Error:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error guardando suscripción push' });
+  }
+});
+
+// 3. Eliminar / pausar una suscripción Web Push por endpoint
+app.post(['/api/notifications/push/unsubscribe', '/notifications/push/unsubscribe'], async (req, res) => {
+  try {
+    const endpoint = req.body?.endpoint || req.body?.subscription?.endpoint;
+    if (!endpoint) {
+      return res.status(400).json({ success: false, error: 'Se requiere el endpoint de la suscripción.' });
+    }
+
+    await removePushSubscription(String(endpoint));
+
+    const tokenData = extractRequestProfileToken(req);
+    if (tokenData?.userId) {
+      const remaining = await getPushSubscriptionsForUser(tokenData.userId).catch(() => []);
+      if (remaining.length === 0) {
+        await updateUserNotificationPrefs(tokenData.userId, { notify_web_push: false }).catch(() => {});
+      }
+    }
+
+    return res.json({ success: true });
+  } catch (err: any) {
+    console.error('[Push Unsubscribe] Error:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error eliminando suscripción push' });
+  }
+});
+
+// 4. Enviar notificación Web Push de prueba al dispositivo actual (o dispositivos del usuario)
+app.post(['/api/notifications/push/test', '/notifications/push/test'], async (req, res) => {
+  try {
+    if (!isWebPushConfigured()) {
+      return res.status(503).json({
+        success: false,
+        error: 'VAPID_PUBLIC_KEY o VAPID_PRIVATE_KEY no están configuradas en el servidor.',
+      });
+    }
+
+    const tokenData = extractRequestProfileToken(req);
+    const { subscription } = req.body || {};
+
+    const targets: Array<{ endpoint: string; p256dh: string; auth: string }> = [];
+    if (subscription?.endpoint && subscription?.keys?.p256dh && subscription?.keys?.auth) {
+      targets.push({
+        endpoint: subscription.endpoint,
+        p256dh: subscription.keys.p256dh,
+        auth: subscription.keys.auth,
+      });
+    } else if (tokenData?.userId) {
+      const userSubs = await getPushSubscriptionsForUser(tokenData.userId);
+      for (const s of userSubs) {
+        targets.push({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth });
+      }
+    }
+
+    if (targets.length === 0) {
+      return res.status(400).json({
+        success: false,
+        error: 'No se encontró ninguna suscripción Web Push activa para probar.',
+      });
+    }
+
+    const today = new Date().toISOString().split('T')[0];
+    const results = await Promise.all(
+      targets.map((sub) =>
+        sendWebPushToSubscription(sub, {
+          title: 'Faro Diario — Notificación de prueba',
+          body: 'Tu navegador está listo para recibir cada mañana tu síntesis de tránsitos y enlace directo.',
+          url: `/?tab=transits&date=${today}`,
+          tag: 'faro-diario-test',
+          icon: '/faro_biografico_logo.jpg',
+        }),
+      ),
+    );
+
+    const sentCount = results.filter((r) => r.ok).length;
+    if (sentCount === 0) {
+      return res.status(502).json({
+        success: false,
+        error: results[0]?.error || 'No se pudo entregar la notificación push.',
+      });
+    }
+
+    return res.json({ success: true, sent: sentCount });
+  } catch (err: any) {
+    console.error('[Push Test] Error:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error enviando notificación de prueba' });
+  }
+});
+
+// 5. Consultar y actualizar preferencias de canales (Web Push, Correo, Telegram)
+app.get(['/api/notifications/preferences', '/notifications/preferences'], async (req, res) => {
+  try {
+    const tokenData = extractRequestProfileToken(req);
+    if (!tokenData) {
+      return res.status(401).json({ success: false, error: 'Vincula tu perfil primero.' });
+    }
+    const prefs = await getUserNotificationPrefs(tokenData.userId);
+    return res.json({ success: true, preferences: prefs });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Error consultando preferencias' });
+  }
+});
+
+app.post(['/api/notifications/preferences', '/notifications/preferences'], async (req, res) => {
+  try {
+    const tokenData = extractRequestProfileToken(req);
+    if (!tokenData) {
+      return res.status(401).json({ success: false, error: 'Vincula tu perfil primero.' });
+    }
+    const { notify_web_push, notify_email, notify_telegram, telegram_chat_id } = req.body || {};
+    const updated = await updateUserNotificationPrefs(tokenData.userId, {
+      notify_web_push,
+      notify_email,
+      notify_telegram,
+      telegram_chat_id,
+    });
+    return res.json({ success: true, preferences: updated });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Error actualizando preferencias' });
   }
 });
 

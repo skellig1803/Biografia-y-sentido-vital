@@ -1,0 +1,19 @@
+{
+  "name": "Faro Biográfico",
+  "short_name": "Faro Diario",
+  "description": "Carta natal con Efemérides Suizas, septenios biográficos y Faro Diario de tránsitos.",
+  "start_url": "/?tab=transits",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0c0a09",
+  "theme_color": "#0c0a09",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "/faro_biografico_logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}

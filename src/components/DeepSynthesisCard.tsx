@@ -514,15 +514,15 @@ export const DeepSynthesisCard: React.FC<DeepSynthesisCardProps> = ({
             <MarkdownRenderer content={aiReading} />
           </div>
 
-          {/* Callout de Suscripción a Tránsitos Diarios con WhatsApp Audio */}
+          {/* Callout de Suscripción a Tránsitos Diarios (Web Push + Correo) */}
           <div className="p-4 sm:p-5 rounded-xl bg-gradient-to-r from-emerald-950/40 via-stone-900 to-amber-950/40 border border-emerald-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <span className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5" />
-                ¿Te gustaría recibir los Tránsitos Diarios en audio cada mañana?
+                ¿Te gustaría recibir los Tránsitos Diarios cada mañana?
               </span>
               <p className="text-xs text-stone-300 leading-relaxed">
-                El análisis de tránsitos y clima temporal es generado diariamente con IA de acuerdo a tu carta natal. Recíbelo cada mañana como nota de voz directamente en tu WhatsApp.
+                El análisis de tránsitos y clima temporal es generado diariamente con IA de acuerdo a tu carta natal. Recíbelo cada mañana por notificación Web Push y correo electrónico.
               </p>
             </div>
             {onOpenSubscriptionModal && (

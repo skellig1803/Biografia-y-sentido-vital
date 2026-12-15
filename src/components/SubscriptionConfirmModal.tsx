@@ -50,7 +50,6 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
   const [placeName, setPlaceName] = useState(isDefaultDemo ? '' : currentBirthData.placeName);
   const [latitude, setLatitude] = useState<number>(currentBirthData.latitude);
   const [longitude, setLongitude] = useState<number>(currentBirthData.longitude);
-  const [whatsapp, setWhatsapp] = useState('');
   const [email, setEmail] = useState('');
 
   const [isSaving, setIsSaving] = useState(false);
@@ -59,7 +58,6 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
   const [payphoneSubUrl, setPayphoneSubUrl] = useState<string | null>(null);
   const [payphoneMode, setPayphoneMode] = useState<'auto' | 'manual'>('manual');
   const [pendingExternalCheckoutUrl, setPendingExternalCheckoutUrl] = useState<string | null>(null);
-  const [manualWhatsAppUrl, setManualWhatsAppUrl] = useState<string | null>(null);
 
   // Audio preview state
   const [isGeneratingTestAudio, setIsGeneratingTestAudio] = useState(false);
@@ -84,7 +82,6 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
       setStatusMsg(null);
       setTestAudioUrl(null);
       setPendingExternalCheckoutUrl(null);
-      setManualWhatsAppUrl(null);
 
       fetch('/api/billing/config')
         .then((r) => (r.ok ? r.json() : null))
@@ -176,13 +173,6 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
       });
       return;
     }
-    if (!whatsapp.trim() || whatsapp.trim().length < 8) {
-      setStatusMsg({
-        type: 'error',
-        text: 'Por favor ingresa tu número de WhatsApp con código de país (ej. +593 99 942 9478).',
-      });
-      return;
-    }
 
     setIsSaving(true);
     setStatusMsg(null);
@@ -197,7 +187,6 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
         latitude: latitude || 0,
         longitude: longitude || 0,
         timezone: currentBirthData.ianaTimeZone || 'America/Bogota',
-        whatsapp: whatsapp.trim(),
         clientCredits: getCreditBalance(),
       };
 
@@ -278,7 +267,6 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
               body: JSON.stringify({
                 serviceId: 'service_faro_diario',
                 email: email.trim().toLowerCase(),
-                phoneNumber: whatsapp.trim(),
                 name: name.trim(),
               }),
             });
@@ -292,7 +280,7 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
           }
         }
 
-        // Flujo manual con cuenta individual Payphone: guardar datos + enviar notificación por WhatsApp
+        // Flujo manual Payphone: guardar datos en Supabase y coordinar enlace por correo
         const manualRes = await fetch('/api/payphone/request-manual', {
           method: 'POST',
           headers,
@@ -300,7 +288,6 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
             serviceId: 'service_faro_diario',
             email: email.trim().toLowerCase(),
             nombre: name.trim(),
-            whatsapp: whatsapp.trim(),
             fecha_nacimiento: birthDate,
             hora_nacimiento: birthTime || '12:00',
             lugar_nacimiento: placeName || 'Ecuador',
@@ -314,12 +301,9 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
           throw new Error(manualData?.error || 'No se pudo registrar la solicitud de Payphone.');
         }
 
-        setManualWhatsAppUrl(manualData.clientWhatsAppUrl);
         setStatusMsg({
           type: 'success',
-          text: manualData.whatsappNotified
-            ? '¡Tus datos quedaron guardados y ya enviamos tu solicitud por WhatsApp! También puedes pulsar el botón verde abajo para abrir el chat directamente y recibir tu enlace de pago Payphone ($7.99 USD).'
-            : '¡Tus datos quedaron guardados en Supabase! Pulsa el botón verde de abajo para enviarnos tu mensaje por WhatsApp y recibir de inmediato tu enlace de cobro Payphone ($7.99 USD).',
+          text: '¡Tus datos quedaron guardados! Escríbenos a soporte@farobiografico.com para recibir tu enlace de cobro Payphone ($7.99 USD).',
         });
         return;
       }
@@ -524,25 +508,6 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
                 Este correo te servirá para vincular tu suscripción y recuperar tu perfil en cualquier dispositivo.
               </span>
             </div>
-
-            {/* WhatsApp para entrega matutina */}
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-emerald-300 mb-1 flex items-center gap-1.5">
-                <Phone className="w-3.5 h-3.5 text-emerald-400" />
-                Número de WhatsApp para Entrega Matutina
-              </label>
-              <input
-                type="tel"
-                required
-                placeholder="+593 99 942 9478 o +34 612 345 678"
-                value={whatsapp}
-                onChange={(e) => setWhatsapp(e.target.value)}
-                className="w-full px-3 py-2 bg-stone-950 border border-emerald-500/40 rounded-lg text-xs text-stone-100 focus:outline-none focus:border-emerald-400"
-              />
-              <span className="text-[10px] text-stone-400 mt-1 block">
-                Incluye siempre el código de país (+593 para Ecuador, +57 Colombia, +34 España, etc.)
-              </span>
-            </div>
           </div>
 
           {/* Test Audio Section */}
@@ -612,26 +577,6 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
             </div>
           )}
 
-          {manualWhatsAppUrl && (
-            <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="text-xs text-emerald-200">
-                <strong className="block text-emerald-300">Paso final para activar vía Payphone:</strong>
-                <span className="text-[11px] text-stone-300">
-                  Envía tu confirmación por WhatsApp para recibir el enlace de cobro y activar tu cuenta.
-                </span>
-              </div>
-              <a
-                href={manualWhatsAppUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-4 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold text-xs flex items-center justify-center gap-1.5 shrink-0"
-              >
-                <span>Solicitar enlace por WhatsApp</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            </div>
-          )}
-
           {/* Action buttons */}
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-stone-800">
             <button
@@ -639,7 +584,7 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
               onClick={onClose}
               className="px-4 py-2 rounded-xl text-xs text-stone-400 hover:text-stone-200 hover:bg-stone-800 transition-colors cursor-pointer"
             >
-              {manualWhatsAppUrl ? 'Cerrar' : 'Cancelar'}
+              Cancelar
             </button>
             <button
               type="submit"

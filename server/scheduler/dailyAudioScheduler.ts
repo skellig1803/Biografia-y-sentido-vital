@@ -20,11 +20,14 @@ import {
   markAsGenerating,
   markAsError,
   upsertDailyAudio,
+  markDailyAudioDispatched,
 } from '../../lib/dailyAudioCache.js';
 import { computeDailyTransitsPoint4 } from './dailyTransits.js';
 import { generateDailyAudio, isQuotaExhaustedError } from './audioGenerator.js';
 import { uploadDailyAudio, getSignedAudioUrl } from './audioStorage.js';
-import { sendDailyWhatsAppAudio } from './whatsappSender.js';
+import { sendDailyWebPushForUser } from './webPushSender.js';
+import { sendDailyFaroEmail } from './emailSender.js';
+import { sendDailyTelegramMessage } from './telegramSender.js';
 
 // ---------------------------------------------------------------------------
 // Tipos públicos
@@ -138,77 +141,127 @@ export async function runDailyAudioGeneration(
     }
 
     try {
-      // 1. Verificar si el audio ya está listo
+      const appBaseUrl = (process.env.APP_URL || 'https://www.farobiografico.com').replace(/\/+$/, '');
+      const faroTodayUrl = `${appBaseUrl}/?tab=transits&date=${encodeURIComponent(date)}`;
+
+      // 1. Verificar si el audio ya está listo y si ya fue despachado hoy (idempotencia)
       const existing = await getDailyAudio(userId, date);
 
+      let textoGenerado = existing?.texto_generado || '';
+      let audioUrl = existing?.audio_url || '';
+      let generatedNow = false;
+
       if (existing?.status === 'ready') {
-        console.log(`[Scheduler] Audio ya listo para ${userName} (${userId}). Omitiendo.`);
-        result.skipped++;
-        return;
-      }
-
-      // 2. Verificar si está en proceso (pero sin quedar colgado más de 10 min)
-      if (existing?.status === 'generating') {
-        const generatedAt: Date | null = existing.generated_at
-          ? new Date(existing.generated_at)
-          : null;
-        const isStale =
-          !generatedAt ||
-          Date.now() - generatedAt.getTime() > STALE_GENERATING_THRESHOLD_MS;
-
-        if (!isStale) {
-          console.log(
-            `[Scheduler] Generación en curso (no colgada) para ${userName}. Omitiendo.`,
-          );
+        if (existing.dispatched_at) {
+          console.log(`[Scheduler] Faro Diario ya generado y despachado para ${userName} (${userId}). Omitiendo.`);
           result.skipped++;
           return;
         }
+        console.log(`[Scheduler] Audio ya listo pero pendiente de despacho para ${userName}. Enviando canales...`);
+      } else {
+        // 2. Verificar si está en proceso (pero sin quedar colgado más de 10 min)
+        if (existing?.status === 'generating') {
+          const generatedAt: Date | null = existing.generated_at
+            ? new Date(existing.generated_at)
+            : null;
+          const isStale =
+            !generatedAt ||
+            Date.now() - generatedAt.getTime() > STALE_GENERATING_THRESHOLD_MS;
 
-        console.warn(
-          `[Scheduler] Generación colgada detectada para ${userName}. Reintentando.`,
-        );
+          if (!isStale) {
+            console.log(
+              `[Scheduler] Generación en curso (no colgada) para ${userName}. Omitiendo.`,
+            );
+            result.skipped++;
+            return;
+          }
+
+          console.warn(
+            `[Scheduler] Generación colgada detectada para ${userName}. Reintentando.`,
+          );
+        }
+
+        // 3. Marcar como "generating" para evitar ejecuciones concurrentes
+        await markAsGenerating(userId, date);
+
+        // 4. Calcular los tránsitos astronómicos del día
+        const transitResult = await computeDailyTransitsPoint4(user, new Date(date));
+
+        // 5. Generar el audio con IA
+        const generated = await generateDailyAudio(user, transitResult);
+        textoGenerado = generated.textoGenerado;
+
+        // 6. Subir el audio al almacenamiento (Supabase Storage)
+        audioUrl = await uploadDailyAudio(userId, date, generated.audioBuffer);
+
+        // 7. Persistir el resultado como "ready" en la caché de audio diario
+        await upsertDailyAudio({
+          userId,
+          fecha: date,
+          status: 'ready',
+          audioUrl,
+          textoGenerado,
+          transitosJson: transitResult,
+          audioDurationSeconds: 0,
+        });
+        generatedNow = true;
       }
 
-      // 3. Marcar como "generating" para evitar ejecuciones concurrentes
-      await markAsGenerating(userId, date);
+      // 8. Despacho multicanal desacoplado: Web Push (principal) + Correo (respaldo) + Telegram (opcional)
+      const deliveryUrl = (await getSignedAudioUrl(userId, date)) || audioUrl || faroTodayUrl;
+      const summaryText = textoGenerado || `Tu lectura de tránsitos para hoy (${date}) ya está disponible.`;
 
-      // 4. Calcular los tránsitos astronómicos del día
-      const transitResult = await computeDailyTransitsPoint4(user, new Date(date));
+      const [webPushRes, emailRes, telegramRes] = await Promise.all([
+        user.notify_web_push !== false
+          ? sendDailyWebPushForUser({
+              userId,
+              userName,
+              fecha: date,
+              summaryText,
+              targetUrl: faroTodayUrl,
+            })
+          : Promise.resolve({ sent: 0, failed: 0, skipped: true, reason: 'Desactivado por el usuario.' }),
+        user.notify_email !== false
+          ? sendDailyFaroEmail({
+              toEmail: user.email,
+              userName,
+              fecha: date,
+              summaryText,
+              appLink: faroTodayUrl,
+              audioUrl: deliveryUrl,
+            })
+          : Promise.resolve({ sent: false, skipped: true, reason: 'Desactivado por el usuario.' }),
+        user.notify_telegram === true && user.telegram_chat_id
+          ? sendDailyTelegramMessage({
+              chatId: user.telegram_chat_id,
+              userName,
+              fecha: date,
+              summaryText,
+              appLink: faroTodayUrl,
+              audioUrl: deliveryUrl,
+            })
+          : Promise.resolve({ sent: false, skipped: true, reason: 'Telegram no activado.' }),
+      ]);
 
-      // 5. Generar el audio con IA
-      const { audioBuffer, textoGenerado } = await generateDailyAudio(user, transitResult);
+      const anyDelivered = webPushRes.sent > 0 || emailRes.sent || telegramRes.sent;
 
-      // 6. Subir el audio al almacenamiento (Supabase Storage / S3 / etc.)
-      const audioUrl = await uploadDailyAudio(userId, date, audioBuffer);
-
-      // 7. Persistir el resultado como "ready" en la caché de audio diario
-      await upsertDailyAudio({
-        userId,
-        fecha: date,
-        status: 'ready',
-        audioUrl,
-        textoGenerado,
-        transitosJson: transitResult,
-        audioDurationSeconds: 0,
-      });
-
-      // 8. Enviar notificación/audio por WhatsApp (si WHATSAPP_ACCESS_TOKEN está configurado)
-      const deliveryUrl = (await getSignedAudioUrl(userId, date)) || audioUrl;
-      const waRes = await sendDailyWhatsAppAudio({
-        toPhone: user.whatsapp,
-        userName,
-        fecha: date,
-        audioUrl: deliveryUrl,
-        scriptText: textoGenerado,
-      });
-      if (waRes.sent) {
-        console.log(`[Scheduler] 📲 WhatsApp enviado a ${userName} (ID: ${waRes.messageId}).`);
-      } else if (!waRes.skipped) {
-        console.warn(`[Scheduler] ⚠️ No se pudo enviar WhatsApp a ${userName}: ${waRes.reason}`);
+      if (anyDelivered) {
+        await markDailyAudioDispatched(userId, date, {
+          webPush: webPushRes,
+          email: emailRes,
+          telegram: telegramRes,
+        });
       }
 
-      console.log(`[Scheduler] ✓ Audio generado para ${userName} (${userId}).`);
-      result.generated++;
+      console.log(
+        `[Scheduler] ✓ Faro Diario procesado para ${userName} (${userId}) — ` +
+          `Push:${webPushRes.sent}, Email:${emailRes.sent}, Telegram:${telegramRes.sent}.`,
+      );
+      if (generatedNow || anyDelivered) {
+        result.generated++;
+      } else {
+        result.skipped++;
+      }
     } catch (err: any) {
       const errorMessage: string = err?.message || String(err);
       console.error(

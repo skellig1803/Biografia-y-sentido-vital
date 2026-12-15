@@ -6,7 +6,7 @@ export interface CreditTransaction {
   amount: number; // positive for addition, negative for deduction
   description: string;
   balanceAfter: number;
-  provider?: 'paypal' | 'payphone' | 'polar' | 'voucher' | 'system' | 'lemonsqueezy';
+  provider?: 'paypal' | 'payphone' | 'voucher' | 'system';
   referenceId?: string;
 }
 
@@ -105,20 +105,20 @@ export const PRICING_PLANS: PricingPlan[] = [
 export const CONSULTING_SERVICES: ConsultingService[] = [
   {
     id: 'service_faro_diario',
-    name: 'Faro Diario - Suscripción Audio WhatsApp & Web',
-    tagline: '7 días de prueba gratis • Tránsitos diarios con IA en tu WhatsApp',
+    name: 'Faro Diario - Suscripción Web Push & Correo',
+    tagline: '7 días de prueba gratis • Tránsitos diarios con IA en tu navegador y correo',
     type: 'subscription',
     typeLabel: '7 días gratis • Luego $7.99/mes',
     priceUsd: 7.99,
     billingInterval: 'mes',
     netEstimateUsd: 6.79,
-    deliverable: 'Nota de voz generada con IA cada mañana entregada directamente a tu WhatsApp y disponible en el reproductor web privado',
+    deliverable: 'Síntesis y audio generados con IA cada mañana mediante notificación Web Push, respaldo por correo y reproductor web privado',
     features: [
       '7 días de prueba sin costo vía PayPal antes del primer cobro mensual',
-      'Lectura de tránsitos diarios con IA entregada cada día a tu despertar',
+      'Lectura de tránsitos diarios con IA entregada cada mañana a las 05:00 AM (ECT)',
       'Análisis diario de tránsitos activos, aspectos benéficos y conflictos a transformar',
-      'Audio sintetizado con voz cálida y natural listo para escuchar en 1 toque',
-      'Entrega directa en tu chat de WhatsApp cada mañana a primera hora',
+      'Notificación directa en tu navegador (Web Push) con enlace inmediato al audio',
+      'Respaldo diario por correo electrónico y canal opcional en Telegram',
       'Luego $7.99 USD/mes vía PayPal (o pago directo Payphone Ecuador); cancela cuando quieras',
     ],
   },
@@ -143,14 +143,14 @@ export const CONSULTING_SERVICES: ConsultingService[] = [
     name: 'Consultas Privadas Individuales',
     tagline: 'Sesión personalizada 1 a 1 de orientación y desarrollo',
     type: 'custom',
-    typeLabel: 'Tarifa acordada / Contacto directo WhatsApp',
+    typeLabel: 'Tarifa acordada / Coordinación por correo',
     priceUsd: null,
-    deliverable: 'Coordinación directa por WhatsApp (+593 99 942 9478) para agendar tu sesión personalizada',
-    externalLink: 'https://wa.me/593999429478?text=Hola%2C%20me%20gustar%C3%ADa%20coordinar%20una%20Consulta%20Privada%20Individual%20de%20Biograf%C3%ADa%20Vital.',
+    deliverable: 'Coordinación directa por correo (soporte@farobiografico.com) para agendar tu sesión personalizada',
+    externalLink: 'mailto:soporte@farobiografico.com?subject=Consulta%20Privada%20Individual%20-%20Faro%20Biogr%C3%A1fico',
     features: [
       'Sesión individual personalizada 1 a 1 (60 - 90 min)',
       'Profundización en septenios, crisis evolutivas y dirección vocacional',
-      'Contacto directo vía WhatsApp (+593 99 942 9478)',
+      'Contacto directo vía correo (soporte@farobiografico.com)',
       'Horarios flexibles y atención personalizada',
     ],
   },
@@ -280,7 +280,7 @@ export function addCredits(
   amount: number,
   description: string,
   type: 'purchase' | 'voucher' | 'initial' = 'purchase',
-  provider: 'paypal' | 'payphone' | 'polar' | 'voucher' | 'system' | 'lemonsqueezy' = 'purchase' === type ? 'paypal' : 'system',
+  provider: 'paypal' | 'payphone' | 'voucher' | 'system' = 'purchase' === type ? 'paypal' : 'system',
   referenceId?: string
 ): number {
   const current = getCreditBalance();

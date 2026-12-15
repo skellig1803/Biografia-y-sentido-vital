@@ -36,7 +36,7 @@ interface CreditModalProps {
   isOpen: boolean;
   onClose: () => void;
   onCreditsUpdated?: (newBalance: number) => void;
-  onOpenLegal?: (tab?: 'terms' | 'refund' | 'privacy' | 'compliance' | 'polar_guide' | 'payment_guide') => void;
+  onOpenLegal?: (tab?: 'terms' | 'refund' | 'privacy' | 'compliance' | 'payment_guide') => void;
   initialTab?: 'credits' | 'services';
   onRequestSubscribeFaroDiario?: (checkoutUrl?: string | null, provider?: 'paypal' | 'payphone') => void;
   currentBirthData?: BirthData;
