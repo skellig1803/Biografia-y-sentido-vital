@@ -14,7 +14,7 @@ import {
   Calendar,
 } from 'lucide-react';
 
-export type LegalTab = 'terms' | 'refund' | 'privacy' | 'compliance' | 'polar_guide' | 'payment_guide';
+export type LegalTab = 'terms' | 'refund' | 'privacy' | 'compliance' | 'payment_guide';
 
 interface LegalModalProps {
   isOpen: boolean;
@@ -354,7 +354,6 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                 </p>
                 <div className="mt-2 text-xs text-stone-300 space-y-1">
                   <div><strong>Email de Soporte:</strong> soporte@farobiografico.com / rodriguezb.jl@gmail.com</div>
-                  <div><strong>WhatsApp Oficial:</strong> +593 99 942 9478</div>
                   <div><strong>Tiempo de Respuesta Estimado:</strong> Máximo 24 a 48 horas laborables.</div>
                   <div><strong>Pasarelas Integradas:</strong> PayPal Business (Global) y Payphone Ecuador (Pagos Locales).</div>
                 </div>
@@ -363,7 +362,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
           )}
 
           {/* TAB 5: GUÍA DE CONFIGURACIÓN PAYPAL & PAYPHONE */}
-          {(activeTab === 'payment_guide' || activeTab === 'polar_guide') && (
+          {activeTab === 'payment_guide' && (
             <div className="space-y-6">
               <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-stone-200">
                 <h3 className="font-semibold text-amber-300 text-sm sm:text-base flex items-center gap-2 mb-1">

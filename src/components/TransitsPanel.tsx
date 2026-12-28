@@ -15,6 +15,7 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { getTransitExplanation } from '../utils/transitExplanations';
+import { FaroNotificationsCard } from './FaroNotificationsCard';
 
 interface TransitsPanelProps {
   transitDate: string;
@@ -41,7 +42,7 @@ export const TransitsPanel: React.FC<TransitsPanelProps> = ({
 
   return (
     <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-6 shadow-xl space-y-6">
-      {/* Banner Destacado: Lectura Diaria de Tránsitos con Google Assistant */}
+      {/* Banner Destacado: Faro Diario (Web Push + Correo + Telegram) */}
       <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-amber-950/70 via-stone-900 to-indigo-950/70 border-2 border-amber-500/40 p-5 sm:p-6 shadow-2xl space-y-4">
         {/* Glows ambientales */}
         <div className="absolute -right-16 -top-16 w-56 h-56 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -50,21 +51,21 @@ export const TransitsPanel: React.FC<TransitsPanelProps> = ({
         <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-400 text-stone-950 flex items-center gap-1.5 shadow-sm">
-                <MessageSquare className="w-3.5 h-3.5" />
-                Faro Diario • Audio por WhatsApp
+              <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-400 text-stone-950 flex items-center gap-1.5 shadow-sm">
+                <Radio className="w-3.5 h-3.5" />
+                Faro Diario • Web Push &amp; Correo
               </span>
               <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
                 <Sparkles className="w-3 h-3 text-emerald-400" />
                 Tránsitos Diarios con IA
               </span>
             </div>
-            <h3 className="font-serif text-lg sm:text-xl font-bold text-stone-100 flex items-center gap-2">
-              <span>Recibe tu nota de voz con los tránsitos cada mañana en</span>
-              <span className="text-emerald-400 underline decoration-emerald-500/50 underline-offset-4">WhatsApp</span>
+            <h3 className="font-serif text-lg sm:text-xl font-bold text-stone-100 flex flex-wrap items-center gap-2">
+              <span>Recibe tu síntesis y audio de tránsitos cada mañana en tu</span>
+              <span className="text-amber-400 underline decoration-amber-500/50 underline-offset-4">Navegador y Correo</span>
             </h3>
             <p className="text-xs sm:text-sm text-stone-300 max-w-2xl leading-relaxed">
-              La IA calcula los tránsitos astronómicos sobre tu carta natal y genera una nota de voz personalizada con voz natural en español. Cada mañana la recibes directamente en tu WhatsApp para comenzar el día en sintonía con tu mapa evolutivo.
+              La IA calcula los tránsitos astronómicos sobre tu carta natal y genera una cápsula diaria personalizada. Cada mañana recibes una notificación directa en tu dispositivo (Web Push), con respaldo por correo electrónico y canal opcional en Telegram.
             </p>
           </div>
 
@@ -116,14 +117,18 @@ export const TransitsPanel: React.FC<TransitsPanelProps> = ({
             <div className="bg-stone-950/70 p-3.5 rounded-xl border border-stone-800/80 space-y-1.5">
               <span className="text-emerald-400 font-bold flex items-center gap-1.5">
                 <span className="w-5 h-5 rounded-full bg-emerald-500/20 flex items-center justify-center text-[11px]">3</span>
-                Audio directo a tu WhatsApp
+                Web Push + Correo + Telegram
               </span>
               <p className="text-stone-300 text-[11px] leading-relaxed">
-                Recibe el audio sintetizado con voz humana natural directamente en tu chat de WhatsApp cada mañana para escucharlo con un toque.
+                Recibe el aviso directo en tu navegador (Web Push) con enlace inmediato a tu audio y lectura del día, además de respaldo por correo.
               </p>
             </div>
           </div>
         )}
+
+        <div className="relative">
+          <FaroNotificationsCard />
+        </div>
       </div>
 
       {/* Header */}

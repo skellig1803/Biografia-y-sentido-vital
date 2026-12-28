@@ -58,7 +58,12 @@ type ActiveTab = 'overview' | 'septenio' | 'lunarNodes' | 'yearOfLife' | 'transi
 
 export default function App() {
   const [birthData, setBirthData] = useState<BirthData>(DEFAULT_BIRTH_DATA);
-  const [activeTab, setActiveTab] = useState<ActiveTab>('septenio');
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
+    if (typeof window === 'undefined') return 'septenio';
+    const tabParam = new URLSearchParams(window.location.search).get('tab');
+    const validTabs: ActiveTab[] = ['overview', 'septenio', 'lunarNodes', 'yearOfLife', 'transits', 'synthesis'];
+    return validTabs.includes(tabParam as ActiveTab) ? (tabParam as ActiveTab) : 'septenio';
+  });
   const [isCalculating, setIsCalculating] = useState(false);
   const [isSwissPrecision, setIsSwissPrecision] = useState(true);
   const [creditBalance, setCreditBalance] = useState<number>(() => getCreditBalance());
@@ -98,12 +103,12 @@ export default function App() {
     setIsSubscriptionConfirmOpen(true);
   };
 
-  // Detect PayPal / Payphone / Polar return & success redirect in URL params
+  // Detect PayPal / Payphone return & success redirect in URL params
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const paymentStatus = params.get('payment') || params.get('status');
-    const provider = params.get('provider') || (params.has('polar_success') ? 'polar' : 'paypal');
+    const provider = params.get('provider') || 'paypal';
     const checkoutId =
       params.get('checkout_id') ||
       params.get('id') ||
@@ -115,7 +120,6 @@ export default function App() {
 
     if (
       paymentStatus === 'success' ||
-      params.has('polar_success') ||
       params.has('paypal_success') ||
       (params.has('id') && params.has('clientTransactionId'))
     ) {
@@ -124,7 +128,7 @@ export default function App() {
 
       let added = 0;
       let title = '¡Pago Procesado con Éxito!';
-      const gatewayName = provider === 'payphone' ? 'Payphone' : provider === 'polar' ? 'Polar.sh' : 'PayPal';
+      const gatewayName = provider === 'payphone' ? 'Payphone' : 'PayPal';
       let message = `Tu transacción a través de ${gatewayName} se ha completado correctamente.`;
 
       const applyLocalPaymentNotice = (serverAdded?: number, serverBalance?: number) => {
@@ -330,7 +334,7 @@ export default function App() {
     { id: 'septenio', label: 'Septenio Biográfico', icon: <Clock className="w-4 h-4" />, badge: `S${calculationResult.currentSeptenio.number}` },
     { id: 'lunarNodes', label: 'Nodo Lunar & Dirección', icon: <Compass className="w-4 h-4" />, badge: calculationResult.lunarNodes.northNode.sign },
     { id: 'yearOfLife', label: 'Año de Vida', icon: <SunMedium className="w-4 h-4" />, badge: `Año ${calculationResult.yearOfLife.currentYearOfLife}` },
-    { id: 'transits', label: 'Tránsitos Diarios', icon: <Sparkles className="w-4 h-4" />, badge: 'Audio • WhatsApp' },
+    { id: 'transits', label: 'Tránsitos Diarios', icon: <Sparkles className="w-4 h-4" />, badge: 'Web Push • Correo' },
     { id: 'synthesis', label: 'Lectura Integral', icon: <BookOpen className="w-4 h-4" />, badge: 'IA' },
     { id: 'overview', label: 'Planetas & Casas', icon: <TableProperties className="w-4 h-4" /> },
   ];
@@ -357,7 +361,7 @@ export default function App() {
               Faro Diario
             </span>
             <p className="text-stone-200">
-              <strong className="text-emerald-300">Audio Matutino en WhatsApp:</strong> Recibe cada mañana una nota de voz personalizada con tus tránsitos y clima astral del día.
+              <strong className="text-emerald-300">Web Push y Correo Matutino:</strong> Recibe cada mañana tu síntesis personalizada de tránsitos y acceso directo al audio del día.
             </p>
           </div>
 
@@ -683,7 +687,7 @@ export default function App() {
                       Catálogo de Lecturas y Servicios Disponibles
                     </h2>
                     <p className="text-xs text-stone-400 mt-0.5">
-                      Explora todas las formas de acceder a tu mapa vital: desde audios matutinos por voz en WhatsApp hasta reportes completos con IA y consultoría 1 a 1.
+                      Explora todas las formas de acceder a tu mapa vital: desde notificaciones diarias por Web Push y correo hasta reportes completos con IA y consultoría 1 a 1.
                     </p>
                   </div>
                   <button
@@ -707,10 +711,10 @@ export default function App() {
                         <MessageSquare className="w-4 h-4 text-emerald-400" />
                       </div>
                       <h3 className="font-serif font-bold text-base text-stone-100">
-                        Faro Diario (Audio en WhatsApp)
+                        Faro Diario (Web Push &amp; Correo)
                       </h3>
                       <p className="text-[11px] text-stone-400 leading-relaxed">
-                        Tránsitos activos, aspectos benéficos y clima del día. Nota de voz personalizada cada mañana en tu WhatsApp. Incluye 7 días de prueba sin costo.
+                        Tránsitos activos, aspectos benéficos y clima del día. Notificación directa en tu navegador y respaldo por correo cada mañana (Telegram opcional). Incluye 7 días de prueba sin costo.
                       </p>
                       <div className="text-emerald-300 font-bold text-sm pt-1">
                         $7.99 USD <span className="text-[11px] font-normal text-stone-400">/ mes tras prueba</span>
@@ -821,18 +825,16 @@ export default function App() {
                         Sesión personalizada (60-90 min) de acompañamiento en crisis evolutivas, septenios, vocación y sentido vital con agenda previa.
                       </p>
                       <div className="text-emerald-400 font-bold text-sm pt-1">
-                        Tarifa acordada <span className="text-[11px] font-normal text-stone-400">(contacto directo WhatsApp)</span>
+                        Tarifa acordada <span className="text-[11px] font-normal text-stone-400">(coordinación por correo)</span>
                       </div>
                     </div>
                     <div className="pt-2 border-t border-stone-800/80">
                       <a
-                        href="https://wa.me/593999429478?text=Hola%2C%20me%20gustar%C3%ADa%20coordinar%20una%20Consulta%20Privada%20Individual%20de%20Biograf%C3%ADa%20Vital."
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        href="mailto:soporte@farobiografico.com?subject=Consulta%20Privada%20Individual%20-%20Faro%20Biogr%C3%A1fico"
                         className="w-full py-2 px-3 rounded-lg bg-stone-850 hover:bg-emerald-950/60 border border-stone-700 hover:border-emerald-500/50 text-emerald-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                       >
                         <MessageSquare className="w-3.5 h-3.5 text-emerald-400" />
-                        <span>Escribir por WhatsApp</span>
+                        <span>Solicitar por Correo</span>
                       </a>
                     </div>
                   </div>
