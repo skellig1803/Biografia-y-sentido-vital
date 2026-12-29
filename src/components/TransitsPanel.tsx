@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { getTransitExplanation } from '../utils/transitExplanations';
 import { FaroNotificationsCard } from './FaroNotificationsCard';
+import { FaroDailyPlayerCard } from './FaroDailyPlayerCard';
 
 interface TransitsPanelProps {
   transitDate: string;
@@ -126,7 +127,8 @@ export const TransitsPanel: React.FC<TransitsPanelProps> = ({
           </div>
         )}
 
-        <div className="relative">
+        <div className="relative space-y-4">
+          <FaroDailyPlayerCard />
           <FaroNotificationsCard />
         </div>
       </div>
