@@ -49,6 +49,14 @@ export interface SchedulerResult {
   quotaExhausted?: boolean;
   /** Detalle de errores por usuario para diagnóstico. */
   errors: Array<{ userId: string; name: string; error: string }>;
+  /** Detalle de despacho por canal para diagnóstico. */
+  dispatches?: Array<{
+    userId: string;
+    name: string;
+    webPush: { sent: number; failed: number; reason?: string };
+    email: { sent: boolean; skipped?: boolean; provider?: string; reason?: string };
+    telegram: { sent: boolean; skipped?: boolean; reason?: string };
+  }>;
 }
 
 // ---------------------------------------------------------------------------
@@ -111,6 +119,7 @@ export async function runDailyAudioGeneration(
     skipped: 0,
     failed: 0,
     errors: [],
+    dispatches: [],
   };
 
   // Obtener todos los suscriptores activos
@@ -255,8 +264,29 @@ export async function runDailyAudioGeneration(
 
       console.log(
         `[Scheduler] ✓ Faro Diario procesado para ${userName} (${userId}) — ` +
-          `Push:${webPushRes.sent}, Email:${emailRes.sent}, Telegram:${telegramRes.sent}.`,
+          `Push:${webPushRes.sent}, Email:${emailRes.sent}${emailRes.reason ? ` (${emailRes.reason})` : ''}, ` +
+          `Telegram:${telegramRes.sent}${telegramRes.reason ? ` (${telegramRes.reason})` : ''}.`,
       );
+      result.dispatches?.push({
+        userId,
+        name: userName,
+        webPush: {
+          sent: webPushRes.sent,
+          failed: webPushRes.failed,
+          ...(webPushRes.reason ? { reason: webPushRes.reason } : {}),
+        },
+        email: {
+          sent: emailRes.sent,
+          ...(emailRes.skipped ? { skipped: true } : {}),
+          ...('provider' in emailRes && emailRes.provider ? { provider: emailRes.provider } : {}),
+          ...(emailRes.reason ? { reason: emailRes.reason } : {}),
+        },
+        telegram: {
+          sent: telegramRes.sent,
+          ...(telegramRes.skipped ? { skipped: true } : {}),
+          ...(telegramRes.reason ? { reason: telegramRes.reason } : {}),
+        },
+      });
       if (generatedNow || anyDelivered) {
         result.generated++;
       } else {
