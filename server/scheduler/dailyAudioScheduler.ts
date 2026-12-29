@@ -27,6 +27,8 @@ import { generateDailyAudio, isQuotaExhaustedError } from './audioGenerator.js';
 import { uploadDailyAudio, getSignedAudioUrl } from './audioStorage.js';
 import { sendDailyWebPushForUser } from './webPushSender.js';
 import { sendDailyFaroEmail } from './emailSender.js';
+import { getEgmContextForUser, recordDailyDelivery } from '../../lib/egmStore.js';
+import type { EgmMotifEntry } from '../../src/utils/egm.js';
 
 // ---------------------------------------------------------------------------
 // Tipos públicos
@@ -191,11 +193,29 @@ export async function runDailyAudioGeneration(
         // 3. Marcar como "generating" para evitar ejecuciones concurrentes
         await markAsGenerating(userId, date);
 
-        // 4. Calcular los tránsitos astronómicos del día
-        const transitResult = await computeDailyTransitsPoint4(user, new Date(date));
+        // 4. Calcular los tránsitos astronómicos del día y cargar contexto EGM ligero
+        const [transitResult, egmBundle] = await Promise.all([
+          computeDailyTransitsPoint4(user, new Date(date)),
+          getEgmContextForUser(userId),
+        ]);
 
-        // 5. Generar el audio con IA
-        const generated = await generateDailyAudio(user, transitResult);
+        // Guardar motivos del día para la lista negativa anti-repetición
+        const todayMotifs: EgmMotifEntry[] = [
+          ...(transitResult.aspectosConflictivos || []).slice(0, 2),
+          ...(transitResult.aspectosBeneficos || []).slice(0, 2),
+        ].map((a) => ({
+          key: `${a.planetaTransitante}_${a.tipo}_${a.planetaNatal}`
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/\s+/g, '_'),
+          label: `${a.planetaTransitante} ${a.tipo} ${a.planetaNatal}`,
+          date,
+        }));
+        (user as any).__todayMotifs = todayMotifs;
+
+        // 5. Generar el audio con IA usando presupuesto fijo EGM
+        const generated = await generateDailyAudio(user, transitResult, egmBundle.context);
         textoGenerado = generated.textoGenerado;
 
         // 6. Subir el audio al almacenamiento (Supabase Storage)
@@ -247,6 +267,7 @@ export async function runDailyAudioGeneration(
           webPush: webPushRes,
           email: emailRes,
         });
+        await recordDailyDelivery(userId, date, (user as any).__todayMotifs || []);
       }
 
       console.log(

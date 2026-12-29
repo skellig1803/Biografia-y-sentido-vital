@@ -10,6 +10,7 @@ import { YearOfLifeCard } from './components/YearOfLifeCard';
 import { TransitsPanel } from './components/TransitsPanel';
 import { DeepSynthesisCard } from './components/DeepSynthesisCard';
 import { PlanetaryTable } from './components/PlanetaryTable';
+import { TransitChartsSection } from './components/TransitChartsSection';
 import { CreditModal } from './components/CreditModal';
 import { LegalModal, LegalTab } from './components/LegalModal';
 import { SubscriptionConfirmModal } from './components/SubscriptionConfirmModal';
@@ -552,6 +553,13 @@ export default function App() {
                   </div>
                 </div>
               </div>
+
+              {/* Gráficos Dinámicos: Ondas Sinusoidales y Diagrama de Cuerdas */}
+              <TransitChartsSection
+                natalPlanets={calculationResult.planets}
+                transitDate={calculationResult.currentTransits.transitDate}
+                activeTransits={calculationResult.currentTransits.activeTransits}
+              />
 
               {/* Catálogo Completo de Posiciones Planetarias, Casas y Aspectario */}
               <PlanetaryTable

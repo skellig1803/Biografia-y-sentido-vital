@@ -1,6 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
 import { getResolvedApiKey, getResolvedDeepSeekApiKey } from '../synthesisEngine.js';
 import type { UserForScheduler, DailyTransitsResult } from './dailyTransits.js';
+import { buildEgmPromptBlock, type EgmPromptContext } from '../../src/utils/egm.js';
 
 // ---------------------------------------------------------------------------
 // Constantes de configuración
@@ -79,12 +80,14 @@ export function sanitizeWordCount(texto: string, nombre: string): string {
 export async function generatePersonalizedSpokenScriptWithAI(
   user: UserForScheduler,
   transitResult: DailyTransitsResult,
+  egmContext?: EgmPromptContext | null,
 ): Promise<string> {
   const geminiKey = getResolvedApiKey();
   const deepseekKey = getResolvedDeepSeekApiKey();
+  const egmBlock = buildEgmPromptBlock(egmContext);
 
   const promptInstruccion = `Eres un sabio biógrafo y astrólogo práctico humanista.
-Tu tarea es convertir el reporte de tránsitos del día en un guion hablado cálido, motivador y sumamente concreto para una nota de voz matutina de WhatsApp dirigida a ${user.nombre}.
+Tu tarea es convertir el reporte de tránsitos del día en un guion hablado cálido, motivador y sumamente concreto para una nota de voz matutina dirigida a ${user.nombre}.
 
 DATOS DE TRÁNSITOS DE HOY:
 Fecha: ${transitResult.fecha}
@@ -92,7 +95,7 @@ Aspectos favorables: ${JSON.stringify(transitResult.aspectosBeneficos)}
 Aspectos de tensión: ${JSON.stringify(transitResult.aspectosConflictivos)}
 Tránsitos activos: ${JSON.stringify(transitResult.transitosActivos)}
 Texto base del reporte:
-${transitResult.textoPunto4}
+${transitResult.textoPunto4}${egmBlock}
 
 REGLAS CRÍTICAS OBLIGATORIAS:
 1. DURACIÓN ESTRICTA: Debe tener entre 65 y 85 palabras (máximo 88 palabras, jamás exceder 1 minuto de habla a 125 ppm).
@@ -279,6 +282,7 @@ export function isQuotaExhaustedError(err: unknown): boolean {
 export async function generateDailyAudio(
   user: UserForScheduler,
   transitResult: DailyTransitsResult,
+  egmContext?: EgmPromptContext | null,
 ): Promise<GeneratedAudioResult> {
   const apiKey = getResolvedApiKey();
   if (!apiKey) {
@@ -286,7 +290,7 @@ export async function generateDailyAudio(
   }
 
   // 1. Sintetizar el guion hablado personalizado con IA (< 1 minuto, con impacto real en la vida cotidiana)
-  const prompt = await generatePersonalizedSpokenScriptWithAI(user, transitResult);
+  const prompt = await generatePersonalizedSpokenScriptWithAI(user, transitResult, egmContext);
   let ultimoError: unknown;
 
   for (let intento = 1; intento <= MAX_INTENTOS; intento++) {

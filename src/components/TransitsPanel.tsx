@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { PlanetPosition, TransitAspect } from '../types';
 import {
   Orbit,
@@ -8,15 +8,14 @@ import {
   Calendar,
   Lightbulb,
   MapPin,
-  Mic,
   Headphones,
   Info,
   Radio,
-  MessageSquare,
 } from 'lucide-react';
 import { getTransitExplanation } from '../utils/transitExplanations';
 import { FaroNotificationsCard } from './FaroNotificationsCard';
 import { FaroDailyPlayerCard } from './FaroDailyPlayerCard';
+import { DEFAULT_ORB_DEG, filterAspectsByOrb } from '../utils/egm';
 
 interface TransitsPanelProps {
   transitDate: string;
@@ -31,21 +30,27 @@ export const TransitsPanel: React.FC<TransitsPanelProps> = ({
   activeTransits,
   onOpenSubscriptionModal,
 }) => {
-  const [filterType, setFilterType] = useState<'all' | 'major' | 'challenging' | 'harmonious'>('major');
+  const [filterType, setFilterType] = useState<'all' | 'challenging' | 'harmonious'>('all');
   const [showFaroGuide, setShowFaroGuide] = useState(false);
 
-  const filteredTransits = activeTransits.filter((t) => {
-    if (filterType === 'major') return t.isMajor;
-    if (filterType === 'challenging') return t.nature === 'challenging';
-    if (filterType === 'harmonious') return t.nature === 'harmonious';
-    return true;
-  });
+  // Filtro estricto ±2° sobre los 10 planetas principales
+  const orbFilteredCore = useMemo(
+    () => filterAspectsByOrb(activeTransits, DEFAULT_ORB_DEG, true, true),
+    [activeTransits],
+  );
+
+  const filteredTransits = useMemo(() => {
+    return orbFilteredCore.filter((t) => {
+      if (filterType === 'challenging') return t.nature === 'challenging';
+      if (filterType === 'harmonious') return t.nature === 'harmonious';
+      return true;
+    });
+  }, [orbFilteredCore, filterType]);
 
   return (
     <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-6 shadow-xl space-y-6">
       {/* Banner Destacado: Faro Diario (Web Push + Correo) */}
       <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-amber-950/70 via-stone-900 to-indigo-950/70 border-2 border-amber-500/40 p-5 sm:p-6 shadow-2xl space-y-4">
-        {/* Glows ambientales */}
         <div className="absolute -right-16 -top-16 w-56 h-56 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute -left-16 -bottom-16 w-56 h-56 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
 
@@ -136,7 +141,7 @@ export const TransitsPanel: React.FC<TransitsPanelProps> = ({
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-stone-800">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-300 border border-amber-500/30 flex items-center gap-1.5">
               <Orbit className="w-3.5 h-3.5 text-amber-400" />
               Ciclo Diario • Pulso de Hoy
@@ -150,23 +155,12 @@ export const TransitsPanel: React.FC<TransitsPanelProps> = ({
             Ciclo Diario: Ritmo y Tránsitos de Hoy
           </h2>
           <p className="text-xs text-stone-400 mt-0.5">
-            El pulso cotidiano del cielo sobre tu mapa natal, sintonizado con tu ciclo anual, tu período de 7 años y tu ciclo de vida.
+            El pulso cotidiano del cielo sobre tu mapa natal (orbe exacto ±{DEFAULT_ORB_DEG}°), sintonizado con tus ciclos vitales.
           </p>
         </div>
 
-        {/* Filters */}
+        {/* Filtros de lista de aspectos */}
         <div className="flex flex-wrap items-center gap-1.5 bg-stone-950 p-1.5 rounded-xl border border-stone-800 text-xs">
-          <button
-            type="button"
-            onClick={() => setFilterType('major')}
-            className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
-              filterType === 'major'
-                ? 'bg-amber-500/20 text-amber-300 font-semibold border border-amber-500/30'
-                : 'text-stone-400 hover:text-stone-200'
-            }`}
-          >
-            Tránsitos Mayores ({activeTransits.filter((t) => t.isMajor).length})
-          </button>
           <button
             type="button"
             onClick={() => setFilterType('all')}
@@ -176,7 +170,7 @@ export const TransitsPanel: React.FC<TransitsPanelProps> = ({
                 : 'text-stone-400 hover:text-stone-200'
             }`}
           >
-            Todos ({activeTransits.length})
+            Todos ({orbFilteredCore.length})
           </button>
           <button
             type="button"
@@ -229,17 +223,20 @@ export const TransitsPanel: React.FC<TransitsPanelProps> = ({
       {/* Active Transits Cards */}
       <div className="space-y-3.5">
         {filteredTransits.length === 0 ? (
-          <div className="p-8 text-center text-xs text-stone-400 bg-stone-950 rounded-xl border border-stone-800">
-            No se encontraron tránsitos con el filtro seleccionado.
+          <div className="p-8 text-center bg-stone-950 rounded-xl border border-stone-800 space-y-2">
+            <p className="font-serif text-base text-stone-100">
+              Sin cruces exactos hoy; día de ritmo abierto
+            </p>
+            <p className="text-xs text-stone-400 max-w-md mx-auto">
+              Los ciclos planetarios base siguen visibles arriba y en la pestaña <strong>Tránsitos Planetarios</strong>.
+            </p>
           </div>
         ) : (
           filteredTransits.map((transit) => {
             const isTense = transit.nature === 'challenging';
             const isHarmonious = transit.nature === 'harmonious';
-
             const rawTransitPlanetName = transit.transitPlanet.name.replace(' en Tránsito', '');
 
-            // Fallback or full details
             const explanationData =
               transit.simpleExplanation && transit.practicalTip && transit.activatedHouseArea
                 ? {
@@ -308,7 +305,7 @@ export const TransitsPanel: React.FC<TransitsPanelProps> = ({
                           ? 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
                           : isHarmonious
                           ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                          : 'bg-purple-500/15 text-purple-300 border border-purple-500/30'
+                          : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
                       }`}
                     >
                       {isTense ? (
@@ -366,4 +363,3 @@ export const TransitsPanel: React.FC<TransitsPanelProps> = ({
     </div>
   );
 };
-

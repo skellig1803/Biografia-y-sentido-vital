@@ -368,6 +368,117 @@ const SPECIFIC_RULES: ExplanationRule[] = [
   },
 ];
 
+const HOUSE_ACTION_CONTEXT: Record<number, { arena: string; check: string }> = {
+  1: { arena: 'tu imagen personal y tus decisiones inmediatas', check: 'antes de comprometer tu tiempo o tu energía' },
+  2: { arena: 'tu bolsillo, cobros y compras', check: 'revisando cifras y evitando gastos por impulso' },
+  3: { arena: 'correos, llamadas, trámites y charlas cercanas', check: 'releyendo mensajes antes de enviarlos' },
+  4: { arena: 'tu casa, tu descanso y la dinámica familiar', check: 'protegiendo tus horas de calma en casa' },
+  5: { arena: 'tus proyectos creativos, ocio y afectos', check: 'reservando un bloque breve para disfrutar sin presión' },
+  6: { arena: 'tu agenda laboral, pendientes y salud diaria', check: 'priorizando una sola tarea clave a la vez' },
+  7: { arena: 'tu pareja, clientes o socios', check: 'escuchando primero y dejando los acuerdos por escrito' },
+  8: { arena: 'deudas, dinero compartido y cierres pendientes', check: 'leyendo la letra pequeña antes de firmar o prestar' },
+  9: { arena: 'estudios, viajes, trámites legales o metas a futuro', check: 'contrastando datos antes de dar un paso grande' },
+  10: { arena: 'tu trabajo, jefaturas y reputación profesional', check: 'cuidando cómo presentas tus avances y plazos' },
+  11: { arena: 'equipos, amistades y proyectos colectivos', check: 'alineando expectativas con el grupo desde el inicio' },
+  12: { arena: 'tu sueño, silencio interior y asuntos que requieren pausa', check: 'evitando saturar tu agenda con compromisos externos' },
+};
+
+const TRANSIT_CONCRETE_TIPS: Record<
+  string,
+  { harmonious: string; challenging: string; neutral: string }
+> = {
+  sun: {
+    harmonious: 'Pon primero en tu agenda una gestión importante vinculada a {arena}: hoy te será más fácil que otros te escuchen y respalden.',
+    challenging: 'Frena el orgullo o las ganas de imponerte en {arena}; cede un poco en detalles menores para no desgastarte.',
+    neutral: 'Dedica 20 minutos de foco claro a ordenar {arena} y definir qué sí quieres sostener esta semana.',
+  },
+  moon: {
+    harmonious: 'Aprovecha la cercanía emocional de hoy para conversar con calma sobre {arena} o resolver un pendiente sencillo sin fricción.',
+    challenging: 'Evita tomar decisiones definitivas sobre {arena} si notas cansancio o irritabilidad; deja pasar la noche antes de responder.',
+    neutral: 'Escucha cómo reacciona tu cuerpo hoy respecto a {arena} y ajusta tu ritmo sin forzarte.',
+  },
+  mercury: {
+    harmonious: 'Buen momento para enviar propuestas, negociar precios, estudiar o destrabar conversaciones sobre {arena}.',
+    challenging: 'Duplica la revisión en correos, fechas y malentendidos relacionados con {arena}; confirma por escrito lo que acuerdes.',
+    neutral: 'Anota en una lista concreta los pendientes y preguntas clave sobre {arena} antes de reunirte o llamar.',
+  },
+  venus: {
+    harmonious: 'Facilita acuerdos amables, gestos de cercanía y mejoras concretas en {arena}; es buen día para pedir un favor o negociar con tacto.',
+    challenging: 'No cedas por quedar bien ni compres por ansiedad en {arena}; pon un límite claro y amable sobre lo que necesitas.',
+    neutral: 'Revisa qué hábitos, acuerdos o gastos en {arena} siguen aportándote valor real y cuáles ya no.',
+  },
+  mars: {
+    harmonious: 'Empuja esa tarea que venías posponiendo en {arena}: hoy tienes tracción para ejecutar y cerrar pendientes.',
+    challenging: 'Cuenta hasta diez antes de discutir por {arena}; descarga la presión con movimiento físico en lugar de responder con prisa.',
+    neutral: 'Elige una sola acción concreta y terminable en {arena} en vez de abrir varios frentes a la vez.',
+  },
+  jupiter: {
+    harmonious: 'Explora una opción más amplia, un contacto útil o un aprendizaje ligado a {arena}, manteniendo los pies en la tierra.',
+    challenging: 'Cuida no prometer más tiempo ni dinero del que realmente tienes en {arena}; verifica cifras antes de decir que sí.',
+    neutral: 'Haz un balance realista de cuánto puedes crecer en {arena} durante los próximos meses sin sobrecargarte.',
+  },
+  saturn: {
+    harmonious: 'Sostén tu método actual en {arena}: hoy rinde más la constancia y el orden que improvisar.',
+    challenging: 'Si algo se retrasa en {arena}, úsalo para corregir fallas de base y recortar lo que te quita tiempo.',
+    neutral: 'Establece una regla clara, un plazo realista o un límite firme en {arena} para los próximos días.',
+  },
+  uranus: {
+    harmonious: 'Prueba una herramienta, ruta o solución distinta para resolver un asunto estancado en {arena}.',
+    challenging: 'Ante imprevistos en {arena}, improvisa con un plan B en lugar de cortar relaciones o rutinas de golpe.',
+    neutral: 'Identifica qué rutina en {arena} te resulta demasiado rígida y haz un ajuste pequeño hoy.',
+  },
+  neptune: {
+    harmonious: 'Confía en tu sensibilidad para escuchar entre líneas y crear un ambiente sereno en {arena}.',
+    challenging: 'Pide datos concretos y evita suposiciones en {arena}; hoy no conviene firmar ni decidir con información incompleta.',
+    neutral: 'Baja el ruido mental: si hay duda en {arena}, espera a tener hechos claros antes de actuar.',
+  },
+  pluto: {
+    harmonious: 'Atiende de raíz un asunto pendiente en {arena} que lleva tiempo pidiendo una decisión honesta.',
+    challenging: 'No intentes forzar el resultado en {arena}; enfócate solo en lo que sí depende de ti y suelta el resto.',
+    neutral: 'Revisa qué hábito o compromiso en {arena} ya cumplió su ciclo y puedes simplificar.',
+  },
+  northNode: {
+    harmonious: 'Si hoy aparece una invitación o persona vinculada a {arena}, mantén la mente abierta y evalúala con calma.',
+    challenging: 'Observa si estás repitiendo una respuesta vieja en {arena} solo por comodidad; prueba responder distinto.',
+    neutral: 'Toma nota de qué conversaciones en {arena} te orientan hacia donde quieres crecer.',
+  },
+  chiron: {
+    harmonious: 'Habla con franqueza y sin dureza contigo sobre una inquietud en {arena}; compartirlo aligera la carga.',
+    challenging: 'Si algo te toca una fibra sensible en {arena}, pausa antes de defenderte y cuida tu límite con respeto.',
+    neutral: 'Reconoce cuánto has aprendido en {arena} en lugar de juzgarte por errores pasados.',
+  },
+};
+
+function buildConcretePracticalTip(params: {
+  transitPlanetId: string;
+  natalHouse: number;
+  aspectType: 'conjunction' | 'opposition' | 'trine' | 'square' | 'sextile';
+  nature: 'harmonious' | 'challenging' | 'neutral';
+}): string {
+  const { transitPlanetId, natalHouse, aspectType, nature } = params;
+  const ctx = HOUSE_ACTION_CONTEXT[natalHouse] || {
+    arena: `los temas de tu Casa ${natalHouse}`,
+    check: 'revisando detalles con calma',
+  };
+  const bucket = TRANSIT_CONCRETE_TIPS[transitPlanetId];
+  const base = bucket
+    ? bucket[nature]
+    : nature === 'harmonious'
+    ? 'Avanza hoy en un paso práctico relacionado con {arena}.'
+    : nature === 'challenging'
+    ? 'Reduce el ritmo en {arena} y evita responder con prisa.'
+    : 'Revisa cómo estás distribuyendo tu energía hoy en {arena}.';
+
+  const rendered = base.replace('{arena}', ctx.arena);
+  if (aspectType === 'opposition') {
+    return `${rendered} Procura escuchar el punto de vista contrario ${ctx.check}.`;
+  }
+  if (aspectType === 'square' || aspectType === 'conjunction') {
+    return `${rendered} Hazlo ${ctx.check}.`;
+  }
+  return rendered;
+}
+
 export function getTransitExplanation(params: {
   transitPlanetId: string;
   transitPlanetName: string;
@@ -391,7 +502,12 @@ export function getTransitExplanation(params: {
     aspectName,
   } = params;
 
-  // 1. Check specific catalog rules
+  const houseInfo = HOUSE_AREAS[natalHouse] || {
+    title: `Casa ${natalHouse}`,
+    sphere: `Activa las temáticas de tu Casa ${natalHouse} natal.`,
+  };
+
+  // 1. Check specific catalog rules (conservando explicación específica; enriquecemos con contexto de casa)
   const match = SPECIFIC_RULES.find((r) => {
     if (r.tPlanet !== transitPlanetId) return false;
     if (r.nPlanet !== natalPlanetId) return false;
@@ -399,11 +515,6 @@ export function getTransitExplanation(params: {
     if (r.nature && r.nature !== nature) return false;
     return true;
   });
-
-  const houseInfo = HOUSE_AREAS[natalHouse] || {
-    title: `Casa ${natalHouse}`,
-    sphere: `Activa las temáticas de tu Casa ${natalHouse} natal.`,
-  };
 
   if (match) {
     return {
@@ -413,60 +524,59 @@ export function getTransitExplanation(params: {
     };
   }
 
-  // 2. Synthesize an accurate, clear, pedagogical fallback
+  // 2. Explicación y recomendación concreta (sin costo de tokens de IA)
   const aspectDynamics: Record<string, string> = {
-    conjunction: 'inicia un ciclo conjunto de máxima concentración de energía',
-    trine: 'fluye con armonía, facilitando avances y bienestar sin fricciones',
-    sextile: 'abre oportunidades estimulantes que puedes activar con iniciativa',
-    square: 'genera una tensión estimulante que te desafía a madurar y tomar decisiones claras',
-    opposition: 'te sitúa frente a un espejo que pide equilibrar dos fuerzas complementarias',
+    conjunction: 'concentra la atención en un mismo punto y abre un nuevo tramo',
+    trine: 'da fluidez y respaldo para avanzar con menos esfuerzo',
+    sextile: 'ofrece una oportunidad práctica si das el primer paso',
+    square: 'crea fricción para obligarte a ajustar prioridades y poner orden',
+    opposition: 'marca un contraste claro entre tus necesidades y las de otros',
   };
 
   const planetQualities: Record<string, string> = {
-    sun: 'tu vitalidad y sentido de identidad',
-    moon: 'tu mundo emocional y seguridad interior',
-    mercury: 'tu forma de pensar y comunicarte',
-    venus: 'tus afectos, relaciones y valores',
-    mars: 'tu fuerza de iniciativa y capacidad de acción',
-    jupiter: 'tu confianza y expansión de horizontes',
-    saturn: 'tu disciplina, límites y madurez responsable',
-    uranus: 'tu necesidad de libertad y renovación',
-    neptune: 'tu sensibilidad espiritual e intuición',
-    pluto: 'tu capacidad de regeneración y poder personal',
-    northNode: 'la brújula de tu destino evolutivo',
-    southNode: 'la memoria y talentos de tu pasado',
-    chiron: 'la sanación de tus vulnerabilidades',
-    ascendant: 'tu personalidad y cómo te presentas al mundo',
-    midheaven: 'tu vocación y metas profesionales',
+    sun: 'tu claridad personal y vitalidad',
+    moon: 'tu ánimo, descanso y seguridad emocional',
+    mercury: 'tus ideas, palabras, trámites y decisiones rápidas',
+    venus: 'tus vínculos, acuerdos y gastos',
+    mars: 'tu impulso, energía y capacidad de ejecución',
+    jupiter: 'tu confianza, alcance y expectativas',
+    saturn: 'tus límites, plazos y responsabilidades',
+    uranus: 'tu libertad y necesidad de cambio',
+    neptune: 'tu intuición y sensibilidad',
+    pluto: 'tus procesos profundos y necesidad de control',
+    northNode: 'tu dirección de crecimiento',
+    southNode: 'tus hábitos conocidos',
+    chiron: 'tus áreas más sensibles',
+    ascendant: 'tu forma de presentarte y reaccionar',
+    midheaven: 'tu rumbo laboral y metas visibles',
   };
 
   const transitActions: Record<string, string> = {
-    pluto: 'transforma profundamente y elimina lo superfluo en',
-    neptune: 'sensibiliza e inspira sutilmente a',
-    uranus: 'renueva y despierta de forma innovadora a',
-    saturn: 'estructura, pone a prueba y madura a',
-    jupiter: 'expande con optimismo y nuevas oportunidades a',
-    mars: 'dinamiza y moviliza con intensidad a',
-    venus: 'armoniza y embellece las dinámicas de',
-    mercury: 'activa el diálogo y nuevas ideas en torno a',
-    sun: 'ilumina con conciencia y vitalidad a',
-    moon: 'nutre y conmueve emocionalmente a',
-    northNode: 'sincroniza con tu aprendizaje de vida a',
-    chiron: 'ayuda a sanar con compasión a',
+    pluto: 'pide depurar lo innecesario en',
+    neptune: 'pide verificar hechos y escuchar tu intuición en',
+    uranus: 'impulsa ajustes inesperados en',
+    saturn: 'exige estructura y realismo en',
+    jupiter: 'amplía el margen y las expectativas en',
+    mars: 'acelera el ritmo y la fricción en',
+    venus: 'pone foco en el trato y los valores de',
+    mercury: 'mueve conversaciones y pendientes ligados a',
+    sun: 'pone bajo reflector a',
+    moon: 'remueve tu sensibilidad en torno a',
+    northNode: 'cruza un punto de aprendizaje en',
+    chiron: 'destapa un aprendizaje personal en',
   };
 
-  const dyn = aspectDynamics[aspectType] || 'activa la relación con';
+  const dyn = aspectDynamics[aspectType] || 'activa directamente a';
   const qual = planetQualities[natalPlanetId] || natalPlanetName;
   const action = transitActions[transitPlanetId] || 'influye directamente sobre';
 
-  const simpleExplanation = `${transitPlanetName} en ${aspectName} a tu ${natalPlanetName} natal: esta configuración ${action} ${qual}, y ${dyn}.`;
-
-  const practicalTip =
-    nature === 'harmonious'
-      ? `Aprovecha la fluidez de este aspecto para consolidar iniciativas vinculadas a ${qual}.`
-      : nature === 'challenging'
-      ? `Toma este momento como un entrenamiento de madurez; observa las tensiones sin precipitarte y busca el equilibrio.`
-      : `Dedica atención consciente a cómo integras esta nueva energía en tu día a día.`;
+  const simpleExplanation = `${transitPlanetName} en ${aspectName} a tu ${natalPlanetName} natal: ${action} ${qual}, y ${dyn}.`;
+  const practicalTip = buildConcretePracticalTip({
+    transitPlanetId,
+    natalHouse,
+    aspectType,
+    nature,
+  });
 
   return {
     simpleExplanation,
