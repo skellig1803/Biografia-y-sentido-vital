@@ -58,7 +58,7 @@ function buildVapidAuthHeader(endpoint: string): string {
   const publicKeyStr = String(process.env.VAPID_PUBLIC_KEY || '').trim();
   const privateKeyStr = String(process.env.VAPID_PRIVATE_KEY || '').trim();
   const subject = String(
-    process.env.VAPID_SUBJECT || 'mailto:soporte@farobiografico.com',
+    process.env.VAPID_SUBJECT || 'mailto:joseluis@farobiografico.com',
   ).trim();
 
   const pubBuf = fromBase64Url(publicKeyStr);

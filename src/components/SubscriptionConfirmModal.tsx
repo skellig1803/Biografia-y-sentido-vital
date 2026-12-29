@@ -303,7 +303,7 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
 
         setStatusMsg({
           type: 'success',
-          text: '¡Tus datos quedaron guardados! Escríbenos a soporte@farobiografico.com para recibir tu enlace de cobro Payphone ($7.99 USD).',
+          text: '¡Tus datos quedaron guardados! Escríbenos a joseluis@farobiografico.com para recibir tu enlace de cobro Payphone ($7.99 USD).',
         });
         return;
       }

@@ -830,7 +830,7 @@ export default function App() {
                     </div>
                     <div className="pt-2 border-t border-stone-800/80">
                       <a
-                        href="mailto:soporte@farobiografico.com?subject=Consulta%20Privada%20Individual%20-%20Faro%20Biogr%C3%A1fico"
+                        href="mailto:joseluis@farobiografico.com?subject=Consulta%20Privada%20Individual%20-%20Faro%20Biogr%C3%A1fico"
                         className="w-full py-2 px-3 rounded-lg bg-stone-850 hover:bg-emerald-950/60 border border-stone-700 hover:border-emerald-500/50 text-emerald-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                       >
                         <MessageSquare className="w-3.5 h-3.5 text-emerald-400" />
@@ -1017,14 +1017,6 @@ export default function App() {
               >
                 Aviso Legal &amp; Compliance
               </button>
-              <span className="text-stone-700">•</span>
-              <button
-                type="button"
-                onClick={() => openLegalModal('payment_guide')}
-                className="text-amber-400 hover:text-amber-300 underline font-medium transition-colors cursor-pointer"
-              >
-                Guía PayPal &amp; Payphone
-              </button>
             </div>
           </div>
 
@@ -1033,7 +1025,7 @@ export default function App() {
               © {new Date().getFullYear()} Faro Biográfico. Pagos seguros procesados por <strong className="text-stone-400">PayPal Business</strong> y <strong className="text-stone-400">Payphone Ecuador</strong>.
             </div>
             <div className="flex items-center gap-3 text-stone-400">
-              <span>Soporte: rodriguezb.jl@gmail.com</span>
+              <span>Soporte: joseluis@farobiografico.com</span>
               <span>•</span>
               <span>Moneda: USD</span>
             </div>
