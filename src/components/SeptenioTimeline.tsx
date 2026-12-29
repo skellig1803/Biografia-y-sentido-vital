@@ -37,10 +37,10 @@ export const SeptenioTimeline: React.FC<SeptenioTimelineProps> = ({
             </span>
           </div>
           <h2 className="font-serif text-xl sm:text-2xl font-bold text-stone-100 mt-2">
-            Guía del Septenio Biográfico Antroposófico
+            Septenio: Tu Período Actual de 7 Años
           </h2>
           <p className="text-xs text-stone-400 mt-0.5">
-            Basado en los ritmos evolutivos del ser humano de Rudolf Steiner y Bernard Lievegoed
+            Ritmos naturales de maduración cada 7 años en el desarrollo humano, según Rudolf Steiner y Bernard Lievegoed
           </p>
         </div>
 

@@ -307,7 +307,7 @@ export const DeepSynthesisCard: React.FC<DeepSynthesisCardProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <span className="px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-300 border border-amber-500/30 flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              Lectura Integral
+              Lectura Integral con IA
             </span>
             {aiReading ? (
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
@@ -322,10 +322,10 @@ export const DeepSynthesisCard: React.FC<DeepSynthesisCardProps> = ({
             )}
           </div>
           <h2 className="font-serif text-xl sm:text-2xl font-bold text-stone-100 mt-2">
-            Informe Integral de Trayectoria & Dinámica Temporal
+            Lectura Integral con IA: Síntesis de tus Ciclos Vitales
           </h2>
           <p className="text-xs text-stone-400 mt-0.5">
-            Integración del perfil biográfico, el eje de crecimiento, la cronología de septenios y la dinámica temporal para {calculation.birthData.name}.
+            Integración de tus ritmos naturales —Ciclo de Vida, Septenio de 7 años, Ciclo Anual, Ciclo Diario y Tránsitos Planetarios— para {calculation.birthData.name}.
           </p>
         </div>
 
@@ -431,10 +431,10 @@ export const DeepSynthesisCard: React.FC<DeepSynthesisCardProps> = ({
                 Lectura Integral Personalizada
               </span>
               <h3 className="font-serif text-2xl sm:text-3xl font-bold text-stone-100 tracking-wide">
-                Lectura Integral
+                Lectura Integral con IA
               </h3>
               <p className="text-xs sm:text-sm text-stone-400 max-w-lg mx-auto leading-relaxed">
-                Integra el mapa natal completo de <strong>{calculation.birthData.name}</strong>, el septenio de vida según Rudolf Steiner, el eje evolutivo nodal y la interpretación de los tránsitos actuales en sinastría con su carta natal.
+                Integra en una sola lectura todos los ciclos naturales de <strong>{calculation.birthData.name}</strong>: el ciclo de vida entre el nacimiento y la muerte, el período actual de 7 años, el ciclo anual, el pulso diario y los tránsitos planetarios.
               </p>
             </div>
 

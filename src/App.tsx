@@ -59,10 +59,10 @@ type ActiveTab = 'overview' | 'septenio' | 'lunarNodes' | 'yearOfLife' | 'transi
 export default function App() {
   const [birthData, setBirthData] = useState<BirthData>(DEFAULT_BIRTH_DATA);
   const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
-    if (typeof window === 'undefined') return 'septenio';
+    if (typeof window === 'undefined') return 'lunarNodes';
     const tabParam = new URLSearchParams(window.location.search).get('tab');
-    const validTabs: ActiveTab[] = ['overview', 'septenio', 'lunarNodes', 'yearOfLife', 'transits', 'synthesis'];
-    return validTabs.includes(tabParam as ActiveTab) ? (tabParam as ActiveTab) : 'septenio';
+    const validTabs: ActiveTab[] = ['lunarNodes', 'septenio', 'yearOfLife', 'transits', 'synthesis', 'overview'];
+    return validTabs.includes(tabParam as ActiveTab) ? (tabParam as ActiveTab) : 'lunarNodes';
   });
   const [isCalculating, setIsCalculating] = useState(false);
   const [isSwissPrecision, setIsSwissPrecision] = useState(true);
@@ -331,12 +331,12 @@ export default function App() {
   const midheavenPlanet = calculationResult.planets.find((p) => p.id === 'midheaven');
 
   const tabs: { id: ActiveTab; label: string; icon: React.ReactNode; badge?: string }[] = [
-    { id: 'septenio', label: 'Septenio Biográfico', icon: <Clock className="w-4 h-4" />, badge: `S${calculationResult.currentSeptenio.number}` },
-    { id: 'lunarNodes', label: 'Nodo Lunar & Dirección', icon: <Compass className="w-4 h-4" />, badge: calculationResult.lunarNodes.northNode.sign },
-    { id: 'yearOfLife', label: 'Año de Vida', icon: <SunMedium className="w-4 h-4" />, badge: `Año ${calculationResult.yearOfLife.currentYearOfLife}` },
-    { id: 'transits', label: 'Tránsitos Diarios', icon: <Sparkles className="w-4 h-4" />, badge: 'Web Push • Correo' },
-    { id: 'synthesis', label: 'Lectura Integral', icon: <BookOpen className="w-4 h-4" />, badge: 'IA' },
-    { id: 'overview', label: 'Planetas & Casas', icon: <TableProperties className="w-4 h-4" /> },
+    { id: 'lunarNodes', label: 'Ciclo de Vida', icon: <Compass className="w-4 h-4" />, badge: calculationResult.lunarNodes.northNode.sign },
+    { id: 'septenio', label: 'Septenio (7 Años)', icon: <Clock className="w-4 h-4" />, badge: `S${calculationResult.currentSeptenio.number}` },
+    { id: 'yearOfLife', label: 'Ciclo Anual', icon: <SunMedium className="w-4 h-4" />, badge: `Año ${calculationResult.yearOfLife.currentYearOfLife}` },
+    { id: 'transits', label: 'Ciclo Diario', icon: <Sparkles className="w-4 h-4" />, badge: 'Web Push • Correo' },
+    { id: 'synthesis', label: 'Lectura Integral con IA', icon: <BookOpen className="w-4 h-4" />, badge: 'IA' },
+    { id: 'overview', label: 'Tránsitos Planetarios', icon: <TableProperties className="w-4 h-4" /> },
   ];
 
   return (
@@ -371,7 +371,7 @@ export default function App() {
               onClick={() => setActiveTab('transits')}
               className="text-amber-400 hover:text-amber-300 font-semibold flex items-center gap-1 cursor-pointer transition-colors"
             >
-              <span>Ver Tránsitos de Hoy</span>
+              <span>Ver Ciclo Diario</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
             <span className="text-stone-700">|</span>
@@ -403,7 +403,7 @@ export default function App() {
           <div className="flex items-center justify-between px-1">
             <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400/90 flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              Secciones del Análisis
+              Ciclos y Ritmos del Análisis
             </span>
             <span className="text-[11px] text-stone-400 flex items-center gap-1">
               <span className="hidden sm:inline">Haz clic para cambiar de módulo</span>
@@ -471,10 +471,10 @@ export default function App() {
                       )}
                     </div>
                     <h2 className="font-serif text-xl sm:text-2xl font-bold text-stone-100">
-                      Perfil Biográfico Digital de {birthData.name}
+                      Tránsitos Planetarios y Mapa Astronómico de {birthData.name}
                     </h2>
                     <p className="text-xs sm:text-sm text-stone-400 max-w-3xl leading-relaxed">
-                      Cálculo geocéntrico tropical verificado matemáticamente. Sistema de casas Plácidus, corrección de refracción aparente, tiempo sideral Greenwich y posiciones precisas de los 10 planetas, Quirón, Nodos Lunares, Ascendente y Medio Cielo.
+                      Base astronómica que sostiene los ritmos naturales de tu vida (ciclo vital, septenios, ciclo anual y pulso diario). Sistema de casas Plácidus, corrección de refracción aparente, tiempo sideral Greenwich y posiciones precisas de los 10 planetas, Quirón, Nodos Lunares, Ascendente y Medio Cielo.
                     </p>
                   </div>
 
@@ -561,9 +561,46 @@ export default function App() {
                 birthData={calculationResult.birthData}
               />
 
-              {/* 3 Tarjetas de Síntesis Biográfica y Acceso Rápido */}
+              {/* 3 Tarjetas de Síntesis de Ciclos y Acceso Rápido */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                {/* Septenio Actual */}
+                {/* 1. Ciclo de Vida */}
+                <div className="bg-stone-900/90 border border-stone-800 hover:border-emerald-500/40 rounded-2xl p-5 space-y-3 transition-all flex flex-col justify-between">
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="px-2.5 py-0.5 rounded text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 flex items-center gap-1">
+                        ☊ Ciclo de Vida
+                      </span>
+                      <span className="text-xs text-stone-500 font-mono">
+                        Nacimiento ↔ Muerte
+                      </span>
+                    </div>
+                    <h3 className="font-serif text-base font-bold text-stone-100">
+                      De {calculationResult.lunarNodes.southNode.sign} a {calculationResult.lunarNodes.northNode.sign}
+                    </h3>
+                    <p className="text-xs text-stone-400">
+                      Nodo Norte en Casa {calculationResult.lunarNodes.northNode.house} • Nodo Sur en Casa {calculationResult.lunarNodes.southNode.house}
+                    </p>
+                    <div className="pt-1">
+                      <span className="text-[11px] font-semibold text-stone-400 block mb-1">
+                        Dirección del ciclo vital:
+                      </span>
+                      <p className="text-xs text-stone-300 bg-stone-950 p-2.5 rounded-lg border border-stone-800 leading-relaxed">
+                        {calculationResult.lunarNodes.northNode.dharmaDirection}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('lunarNodes')}
+                    className="w-full mt-3 py-2 px-3 rounded-xl bg-stone-950 hover:bg-stone-800 border border-stone-800 hover:border-emerald-500/40 text-xs font-medium text-emerald-300 flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                  >
+                    <span>Explorar Ciclo de Vida</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {/* 2. Septenio Actual (7 Años) */}
                 <div className="bg-stone-900/90 border border-stone-800 hover:border-amber-500/40 rounded-2xl p-5 space-y-3 transition-all flex flex-col justify-between">
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
@@ -582,7 +619,7 @@ export default function App() {
                     </p>
                     <div className="pt-1">
                       <span className="text-[11px] font-semibold text-stone-400 block mb-1">
-                        Reto antroposófico:
+                        Pulso de este período de 7 años:
                       </span>
                       <p className="text-xs text-stone-300 bg-stone-950 p-2.5 rounded-lg border border-stone-800 leading-relaxed">
                         {calculationResult.currentSeptenio.ageSpecificChallenges[0]}
@@ -595,64 +632,27 @@ export default function App() {
                     onClick={() => setActiveTab('septenio')}
                     className="w-full mt-3 py-2 px-3 rounded-xl bg-stone-950 hover:bg-stone-800 border border-stone-800 hover:border-amber-500/40 text-xs font-medium text-amber-300 flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                   >
-                    <span>Explorar guía del Septenio</span>
+                    <span>Explorar Septenio (7 Años)</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
 
-                {/* Eje Nodal */}
-                <div className="bg-stone-900/90 border border-stone-800 hover:border-emerald-500/40 rounded-2xl p-5 space-y-3 transition-all flex flex-col justify-between">
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="px-2.5 py-0.5 rounded text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 flex items-center gap-1">
-                        ☊ Eje Nodal Evolutivo
-                      </span>
-                      <span className="text-xs text-stone-500 font-mono">
-                        Karma ↔ Dharma
-                      </span>
-                    </div>
-                    <h3 className="font-serif text-base font-bold text-stone-100">
-                      De {calculationResult.lunarNodes.southNode.sign} a {calculationResult.lunarNodes.northNode.sign}
-                    </h3>
-                    <p className="text-xs text-stone-400">
-                      Nodo Norte en Casa {calculationResult.lunarNodes.northNode.house} • Nodo Sur en Casa {calculationResult.lunarNodes.southNode.house}
-                    </p>
-                    <div className="pt-1">
-                      <span className="text-[11px] font-semibold text-stone-400 block mb-1">
-                        Dirección del alma:
-                      </span>
-                      <p className="text-xs text-stone-300 bg-stone-950 p-2.5 rounded-lg border border-stone-800 leading-relaxed">
-                        {calculationResult.lunarNodes.northNode.dharmaDirection}
-                      </p>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('lunarNodes')}
-                    className="w-full mt-3 py-2 px-3 rounded-xl bg-stone-950 hover:bg-stone-800 border border-stone-800 hover:border-emerald-500/40 text-xs font-medium text-emerald-300 flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-                  >
-                    <span>Abrir Brújula Nodal</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                {/* Año de Vida */}
+                {/* 3. Ciclo Anual */}
                 <div className="bg-stone-900/90 border border-stone-800 hover:border-purple-500/40 rounded-2xl p-5 space-y-3 transition-all flex flex-col justify-between">
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="px-2.5 py-0.5 rounded text-[11px] font-semibold bg-purple-500/20 text-purple-300">
-                        Año {calculationResult.yearOfLife.currentYearOfLife} de Vida
+                        Ciclo Anual • Año {calculationResult.yearOfLife.currentYearOfLife}
                       </span>
                       <span className="text-xs text-stone-500 font-mono">
-                        Profeción Anual
+                        Ritmo de 12 Meses
                       </span>
                     </div>
                     <h3 className="font-serif text-base font-bold text-stone-100">
                       {calculationResult.yearOfLife.annualCoreTheme}
                     </h3>
                     <p className="text-xs text-stone-400">
-                      Regente anual: <strong className="text-amber-300">{calculationResult.yearOfLife.lordOfYear}</strong> (Casa {calculationResult.yearOfLife.profectionHouse})
+                      Regente del ciclo: <strong className="text-amber-300">{calculationResult.yearOfLife.lordOfYear}</strong> (Casa {calculationResult.yearOfLife.profectionHouse})
                     </p>
                     <div className="pt-1">
                       <span className="text-[11px] font-semibold text-stone-400 block mb-1">
@@ -669,7 +669,7 @@ export default function App() {
                     onClick={() => setActiveTab('yearOfLife')}
                     className="w-full mt-3 py-2 px-3 rounded-xl bg-stone-950 hover:bg-stone-800 border border-stone-800 hover:border-purple-500/40 text-xs font-medium text-purple-300 flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                   >
-                    <span>Ver análisis anual completo</span>
+                    <span>Explorar Ciclo Anual</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -734,7 +734,7 @@ export default function App() {
                         onClick={() => setActiveTab('transits')}
                         className="w-full py-1.5 px-3 rounded-lg bg-stone-950 hover:bg-stone-800 border border-stone-800 text-[11px] text-stone-300 flex items-center justify-center gap-1 transition-colors cursor-pointer"
                       >
-                        <span>Ver Tránsitos de Hoy</span>
+                        <span>Ver Ciclo Diario</span>
                         <ArrowRight className="w-3 h-3" />
                       </button>
                     </div>
