@@ -36,7 +36,7 @@ interface CreditModalProps {
   isOpen: boolean;
   onClose: () => void;
   onCreditsUpdated?: (newBalance: number) => void;
-  onOpenLegal?: (tab?: 'terms' | 'refund' | 'privacy' | 'compliance' | 'payment_guide') => void;
+  onOpenLegal?: (tab?: 'terms' | 'refund' | 'privacy' | 'compliance') => void;
   initialTab?: 'credits' | 'services';
   onRequestSubscribeFaroDiario?: (checkoutUrl?: string | null, provider?: 'paypal' | 'payphone') => void;
   currentBirthData?: BirthData;
@@ -1129,13 +1129,6 @@ export const CreditModal: React.FC<CreditModalProps> = ({
               Pagos procesados de forma segura con PayPal Business y Payphone • Moneda: USD
             </span>
             <div className="flex items-center gap-4">
-              <button
-                type="button"
-                onClick={() => onOpenLegal?.('payment_guide')}
-                className="text-amber-400 hover:text-amber-300 underline transition-colors cursor-pointer"
-              >
-                ¿Cómo configurar PayPal y Payphone?
-              </button>
               <button
                 type="button"
                 onClick={onClose}

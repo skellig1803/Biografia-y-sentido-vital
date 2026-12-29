@@ -14,7 +14,7 @@ import {
   Calendar,
 } from 'lucide-react';
 
-export type LegalTab = 'terms' | 'refund' | 'privacy' | 'compliance' | 'payment_guide';
+export type LegalTab = 'terms' | 'refund' | 'privacy' | 'compliance';
 
 interface LegalModalProps {
   isOpen: boolean;
@@ -119,19 +119,6 @@ export const LegalModal: React.FC<LegalModalProps> = ({
           >
             <Building2 className="w-4 h-4" />
             <span>Aviso Legal & Pasarelas</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('payment_guide')}
-            className={`py-3 px-3 sm:px-4 text-xs sm:text-sm font-medium border-b-2 transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
-              activeTab === 'payment_guide' || activeTab === 'polar_guide'
-                ? 'border-amber-400 text-amber-300 bg-amber-500/5'
-                : 'border-transparent text-stone-400 hover:text-stone-200 hover:bg-stone-800/30'
-            }`}
-          >
-            <HelpCircle className="w-4 h-4 text-amber-400" />
-            <span>Guía PayPal &amp; Payphone</span>
           </button>
         </div>
 
@@ -257,7 +244,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                   <span className="text-stone-400 text-xs">Escríbenos con el ID de tu orden o correo de compra. Respuesta garantizada en &lt; 24h.</span>
                 </div>
                 <a
-                  href="mailto:soporte@farobiografico.com?subject=Solicitud%20de%20Reembolso%20Faro%20Biogr%C3%A1fico"
+                  href="mailto:joseluis@farobiografico.com?subject=Solicitud%20de%20Reembolso%20Faro%20Biogr%C3%A1fico"
                   className="px-3 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-purple-300 text-xs font-medium flex items-center gap-1.5 transition-colors"
                 >
                   <Mail className="w-3.5 h-3.5" />
@@ -353,155 +340,9 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                   Para consultas administrativas, corporativas o verificación de cuentas de pago:
                 </p>
                 <div className="mt-2 text-xs text-stone-300 space-y-1">
-                  <div><strong>Email de Soporte:</strong> soporte@farobiografico.com / rodriguezb.jl@gmail.com</div>
+                  <div><strong>Email de Soporte:</strong> joseluis@farobiografico.com</div>
                   <div><strong>Tiempo de Respuesta Estimado:</strong> Máximo 24 a 48 horas laborables.</div>
                   <div><strong>Pasarelas Integradas:</strong> PayPal Business (Global) y Payphone Ecuador (Pagos Locales).</div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 5: GUÍA DE CONFIGURACIÓN PAYPAL & PAYPHONE */}
-          {activeTab === 'payment_guide' && (
-            <div className="space-y-6">
-              <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-stone-200">
-                <h3 className="font-semibold text-amber-300 text-sm sm:text-base flex items-center gap-2 mb-1">
-                  <HelpCircle className="w-4 h-4 text-amber-400" />
-                  Guía Paso a Paso: Configuración de PayPal Business y Payphone
-                </h3>
-                <p className="text-xs text-stone-300">
-                  Esta combinación es la solución óptima: <strong>PayPal Business</strong> te permite cobrar suscripciones y paquetes a clientes de todo el mundo sin restricciones territoriales, y <strong>Payphone</strong> permite a clientes en Ecuador pagar directamente con tarjetas locales o desde su app bancaria.
-                </p>
-              </div>
-
-              <div className="space-y-5">
-                {/* SECCIÓN 1: PAYPAL BUSINESS */}
-                <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 space-y-3">
-                  <div className="flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-full bg-amber-500 text-stone-950 font-bold text-xs flex items-center justify-center">1</span>
-                    <h4 className="font-bold text-stone-100 text-sm">Parte 1: Configurar PayPal Business (Suscripciones &amp; Global)</h4>
-                  </div>
-                  
-                  <div className="text-xs text-stone-300 pl-8 space-y-3">
-                    <div>
-                      <strong className="text-amber-300 block mb-1">A. Crear Plan de Suscripción de $7.99/mes (Faro Diario):</strong>
-                      <p className="leading-relaxed">
-                        1. Entra a tu cuenta en <strong>paypal.com</strong> (debe ser cuenta Business/Empresas).
-                        <br />
-                        2. Ve a <strong>Herramientas de Pago &gt; Suscripciones</strong> o en Developer en <strong>Billing Plans</strong>.
-                        <br />
-                        3. Crea un nuevo plan llamado <code>Faro Diario - Suscripción Mensual</code>, frecuencia mensual, precio: <code>$7.99 USD</code>.
-                        <br />
-                        4. Al guardarlo, PayPal te entregará un <strong>Plan ID</strong> (ej. <code>P-5ML4271244454362WXNWU5NQ</code>) y un enlace de suscripción directo.
-                        <br />
-                        5. Pega ese enlace en <code>PAYPAL_CHECKOUT_URL_FARO_DIARIO</code> o el ID en <code>PAYPAL_PLAN_ID_FARO_DIARIO</code>.
-                      </p>
-                    </div>
-
-                    <div>
-                      <strong className="text-amber-300 block mb-1">B. Obtener Client ID y Secret para Cobros de Créditos:</strong>
-                      <p className="leading-relaxed">
-                        1. Ingresa en <strong>developer.paypal.com &gt; Apps &amp; Credentials</strong>.
-                        <br />
-                        2. Crea una App llamada <code>FaroBiografico</code>.
-                        <br />
-                        3. Copia el <strong>Client ID</strong> y <strong>Secret</strong> y colócalos en:
-                      </p>
-                      <code className="block p-2 rounded bg-stone-900 border border-stone-800 text-amber-300 font-mono text-[11px] mt-1">
-                        PAYPAL_CLIENT_ID=&quot;tu_client_id&quot;<br />
-                        PAYPAL_CLIENT_SECRET=&quot;tu_client_secret&quot;<br />
-                        PAYPAL_MODE=&quot;live&quot;
-                      </code>
-                    </div>
-
-                    <div>
-                      <strong className="text-amber-300 block mb-1">C. Webhook de PayPal (Actualizaciones automáticas):</strong>
-                      <p className="leading-relaxed">
-                        En la misma App de PayPal Developer, añade un Webhook apuntando a:
-                        <br />
-                        <code>https://tu-dominio.com/api/paypal/webhook</code>
-                        <br />
-                        Selecciona eventos: <code>Payment sale completed</code>, <code>Billing subscription activated</code>, <code>Billing subscription cancelled</code>.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* SECCIÓN 2: PAYPHONE ECUADOR */}
-                <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 space-y-3">
-                  <div className="flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-full bg-emerald-500 text-stone-950 font-bold text-xs flex items-center justify-center">2</span>
-                    <h4 className="font-bold text-stone-100 text-sm">Parte 2: Configurar Payphone (Ecuador - Tarjetas Locales)</h4>
-                  </div>
-                  
-                  <div className="text-xs text-stone-300 pl-8 space-y-3">
-                    <p className="leading-relaxed">
-                      Payphone es la pasarela líder en Ecuador y transacciona en <strong>USD</strong> sin problemas de aprobación bancaria. Puedes utilizarla de dos maneras:
-                    </p>
-
-                    <div className="p-3 rounded-lg bg-stone-900 border border-stone-800 space-y-1.5">
-                      <strong className="text-emerald-300 block">Opción Rápida A: Links de Cobro Directos (Sin código):</strong>
-                      <p className="leading-relaxed text-[11px]">
-                        En tu App Payphone o en <code>live.payphone.app</code>, ve a <strong>Cobrar &gt; Crear Link de Pago</strong>. Crea un link fijo para cada producto ($3.99, $14.99, $29.99, $7.99) y colócalos en tu archivo <code>.env</code>:
-                      </p>
-                      <code className="block p-2 rounded bg-stone-950 border border-stone-800 text-emerald-300 font-mono text-[10px]">
-                        PAYPHONE_URL_SINGLE=&quot;https://payphone.app/link/single...&quot;<br />
-                        PAYPHONE_URL_PACK5=&quot;https://payphone.app/link/pack5...&quot;<br />
-                        PAYPHONE_URL_PACK15=&quot;https://payphone.app/link/pack15...&quot;<br />
-                        PAYPHONE_URL_FARO_DIARIO=&quot;https://payphone.app/link/diario...&quot;
-                      </code>
-                    </div>
-
-                    <div className="p-3 rounded-lg bg-stone-900 border border-stone-800 space-y-1.5">
-                      <strong className="text-emerald-300 block">Opción B: Token de Desarrollador (Cobro automatizado en pantalla):</strong>
-                      <p className="leading-relaxed text-[11px]">
-                        1. Ingresa en <strong>developer.payphone.app</strong> con tu cuenta Payphone.
-                        <br />
-                        2. En <strong>Aplicaciones</strong>, crea una nueva aplicación y copia el <strong>Token de Desarrollador</strong>.
-                        <br />
-                        3. Asígnalo en tu <code>.env</code> a la variable:
-                      </p>
-                      <code className="block p-2 rounded bg-stone-950 border border-stone-800 text-emerald-300 font-mono text-[10px]">
-                        PAYPHONE_TOKEN=&quot;tu_token_de_desarrollador_payphone&quot;
-                      </code>
-                      <p className="text-[11px] text-stone-400 mt-1">
-                        Con este token, la aplicación genera dinámicamente el botón de cobro e interactúa automáticamente con la pasarela.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* SECCIÓN 3: RESUMEN VARIABLES .ENV */}
-                <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 space-y-2">
-                  <div className="flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-full bg-blue-500 text-stone-950 font-bold text-xs flex items-center justify-center">3</span>
-                    <h4 className="font-bold text-stone-100 text-sm">Resumen de Variables para Vercel o tu archivo .env</h4>
-                  </div>
-                  <div className="pl-8">
-                    <p className="text-xs text-stone-400 mb-2">
-                      Copia estas variables a tu panel de Vercel (Settings &gt; Environment Variables) o tu archivo <code>.env</code>:
-                    </p>
-                    <pre className="p-3 rounded-lg bg-stone-900 border border-stone-800 text-amber-200 font-mono text-[11px] overflow-x-auto leading-relaxed">
-{`# Pasarela Principal: PayPal Business (Global)
-PAYPAL_CLIENT_ID=""
-PAYPAL_CLIENT_SECRET=""
-PAYPAL_MODE="live"
-PAYPAL_CHECKOUT_URL_FARO_DIARIO="https://www.paypal.com/webapps/billing/plans/subscribe?plan_id=..."
-PAYPAL_PLAN_ID_FARO_DIARIO=""
-PAYPAL_CHECKOUT_URL_SINGLE=""
-PAYPAL_CHECKOUT_URL_PACK5=""
-PAYPAL_CHECKOUT_URL_PACK15=""
-PAYPAL_CHECKOUT_URL_RECTIFICACION=""
-
-# Pasarela Paralela: Payphone (Ecuador)
-PAYPHONE_TOKEN=""
-PAYPHONE_URL_SINGLE=""
-PAYPHONE_URL_PACK5=""
-PAYPHONE_URL_PACK15=""
-PAYPHONE_URL_FARO_DIARIO=""
-PAYPHONE_URL_RECTIFICACION=""`}
-                    </pre>
-                  </div>
                 </div>
               </div>
             </div>
