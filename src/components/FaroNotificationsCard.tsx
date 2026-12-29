@@ -3,7 +3,6 @@ import {
   Bell,
   BellOff,
   Mail,
-  Send,
   CheckCircle2,
   AlertCircle,
   Loader2,
@@ -29,8 +28,6 @@ export const FaroNotificationsCard: React.FC = () => {
 
   const [hasProfile] = useState(() => Boolean(getProfileToken()));
   const [notifyEmail, setNotifyEmail] = useState(true);
-  const [notifyTelegram, setNotifyTelegram] = useState(false);
-  const [telegramChatId, setTelegramChatId] = useState('');
   const [savingPrefs, setSavingPrefs] = useState(false);
 
   useEffect(() => {
@@ -50,8 +47,6 @@ export const FaroNotificationsCard: React.FC = () => {
         .then((data) => {
           if (active && data?.success && data?.preferences) {
             setNotifyEmail(data.preferences.notify_email !== false);
-            setNotifyTelegram(Boolean(data.preferences.notify_telegram));
-            setTelegramChatId(data.preferences.telegram_chat_id || '');
           }
         })
         .catch(() => {});
@@ -123,8 +118,6 @@ export const FaroNotificationsCard: React.FC = () => {
         },
         body: JSON.stringify({
           notify_email: notifyEmail,
-          notify_telegram: notifyTelegram,
-          telegram_chat_id: telegramChatId.trim() || null,
         }),
       });
       const data = await res.json();
@@ -133,7 +126,7 @@ export const FaroNotificationsCard: React.FC = () => {
       }
       setStatusMsg({
         type: 'ok',
-        text: 'Preferencias de respaldo por correo y Telegram guardadas.',
+        text: 'Preferencia de respaldo por correo guardada.',
       });
     } catch (err: any) {
       setStatusMsg({
@@ -219,8 +212,8 @@ export const FaroNotificationsCard: React.FC = () => {
       )}
 
       {hasProfile && (
-        <div className="pt-3 border-t border-stone-800/80 grid grid-cols-1 md:grid-cols-3 gap-3 items-end text-xs">
-          <label className="flex items-center gap-2.5 bg-stone-900/80 border border-stone-800 rounded-lg px-3 py-2.5 cursor-pointer">
+        <div className="pt-3 border-t border-stone-800/80 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 text-xs">
+          <label className="flex items-center gap-2.5 bg-stone-900/80 border border-stone-800 rounded-lg px-3 py-2.5 cursor-pointer flex-1">
             <input
               type="checkbox"
               checked={notifyEmail}
@@ -228,30 +221,8 @@ export const FaroNotificationsCard: React.FC = () => {
               className="accent-amber-500 rounded"
             />
             <Mail className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span className="text-stone-200">Respaldo diario por correo</span>
+            <span className="text-stone-200">Respaldo diario por correo electrónico</span>
           </label>
-
-          <div className="bg-stone-900/80 border border-stone-800 rounded-lg px-3 py-2 space-y-1.5">
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={notifyTelegram}
-                onChange={(e) => setNotifyTelegram(e.target.checked)}
-                className="accent-amber-500 rounded"
-              />
-              <Send className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-              <span className="text-stone-200">Telegram Bot (opcional)</span>
-            </label>
-            {notifyTelegram && (
-              <input
-                type="text"
-                value={telegramChatId}
-                onChange={(e) => setTelegramChatId(e.target.value)}
-                placeholder="Tu Chat ID de Telegram"
-                className="w-full bg-stone-950 border border-stone-700 rounded px-2 py-1 text-[11px] text-stone-200 focus:outline-none focus:border-amber-500"
-              />
-            )}
-          </div>
 
           <button
             type="button"
@@ -260,7 +231,7 @@ export const FaroNotificationsCard: React.FC = () => {
             className="px-4 py-2.5 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-200 font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
           >
             {savingPrefs && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            <span>Guardar canales</span>
+            <span>Guardar preferencia</span>
           </button>
         </div>
       )}

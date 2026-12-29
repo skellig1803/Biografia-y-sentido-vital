@@ -714,7 +714,7 @@ export default function App() {
                         Faro Diario (Web Push &amp; Correo)
                       </h3>
                       <p className="text-[11px] text-stone-400 leading-relaxed">
-                        Tránsitos activos, aspectos benéficos y clima del día. Notificación directa en tu navegador y respaldo por correo cada mañana (Telegram opcional). Incluye 7 días de prueba sin costo.
+                        Tránsitos activos, aspectos benéficos y clima del día. Notificación directa en tu navegador y respaldo por correo cada mañana. Incluye 7 días de prueba sin costo.
                       </p>
                       <div className="text-emerald-300 font-bold text-sm pt-1">
                         $7.99 USD <span className="text-[11px] font-normal text-stone-400">/ mes tras prueba</span>
