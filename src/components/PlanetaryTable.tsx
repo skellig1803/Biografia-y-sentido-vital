@@ -82,7 +82,7 @@ export const PlanetaryTable: React.FC<PlanetaryTableProps> = ({
           <div className="flex items-center gap-2">
             <h3 className="font-serif text-lg font-bold text-stone-100 flex items-center gap-2">
               <Table className="w-5 h-5 text-amber-400" />
-              Catálogo de Posiciones Planetarias & Casas
+              Tránsitos Planetarios, Posiciones & Casas
             </h3>
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
               <ShieldCheck className="w-3.5 h-3.5" />
@@ -90,7 +90,7 @@ export const PlanetaryTable: React.FC<PlanetaryTableProps> = ({
             </span>
           </div>
           <p className="text-xs text-stone-400 mt-1">
-            Cálculo astronómico de alta precisión: grados, minutos de arco, casas Plácidus y aspectos natales.
+            Registro astronómico de alta precisión que fundamenta cada ciclo y ritmo natural: posiciones planetarias, casas Plácidus y aspectos natales.
           </p>
         </div>
 

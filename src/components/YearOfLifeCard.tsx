@@ -15,17 +15,17 @@ export const YearOfLifeCard: React.FC<YearOfLifeCardProps> = ({ yearOfLife }) =>
           <div className="flex items-center gap-2">
             <span className="px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-300 border border-amber-500/30 flex items-center gap-1.5">
               <SunMedium className="w-3.5 h-3.5 text-amber-400" />
-              Ciclo Anual de Profección & Retorno Solar
+              Ciclo Anual • Ritmo de 12 Meses
             </span>
             <span className="px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-stone-800 text-stone-300">
               Casa {yearOfLife.profectionHouse} en {yearOfLife.profectionSign}
             </span>
           </div>
           <h2 className="font-serif text-xl sm:text-2xl font-bold text-stone-100 mt-2">
-            Análisis General del Año de Vida Actual ({yearOfLife.currentYearOfLife}° Año)
+            Ciclo Anual: Tu Año {yearOfLife.currentYearOfLife} de Vida
           </h2>
           <p className="text-xs text-stone-400 mt-0.5">
-            Con {yearOfLife.completedYears} años cumplidos, estás transitando tu año {yearOfLife.currentYearOfLife} de vida. Regido por <strong className="text-amber-300">{yearOfLife.lordOfYear}</strong>.
+            Como las estaciones de la naturaleza, cada vuelta al Sol activa un clima distinto. Con {yearOfLife.completedYears} años cumplidos, transitas tu año {yearOfLife.currentYearOfLife}, regido por <strong className="text-amber-300">{yearOfLife.lordOfYear}</strong>.
           </p>
         </div>
 

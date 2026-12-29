@@ -27,7 +27,6 @@ import { generateDailyAudio, isQuotaExhaustedError } from './audioGenerator.js';
 import { uploadDailyAudio, getSignedAudioUrl } from './audioStorage.js';
 import { sendDailyWebPushForUser } from './webPushSender.js';
 import { sendDailyFaroEmail } from './emailSender.js';
-import { sendDailyTelegramMessage } from './telegramSender.js';
 
 // ---------------------------------------------------------------------------
 // Tipos públicos
@@ -55,7 +54,6 @@ export interface SchedulerResult {
     name: string;
     webPush: { sent: number; failed: number; reason?: string };
     email: { sent: boolean; skipped?: boolean; provider?: string; reason?: string };
-    telegram: { sent: boolean; skipped?: boolean; reason?: string };
   }>;
 }
 
@@ -216,11 +214,11 @@ export async function runDailyAudioGeneration(
         generatedNow = true;
       }
 
-      // 8. Despacho multicanal desacoplado: Web Push (principal) + Correo (respaldo) + Telegram (opcional)
+      // 8. Despacho multicanal desacoplado: Web Push (principal) + Correo (respaldo)
       const deliveryUrl = (await getSignedAudioUrl(userId, date)) || audioUrl || faroTodayUrl;
       const summaryText = textoGenerado || `Tu lectura de tránsitos para hoy (${date}) ya está disponible.`;
 
-      const [webPushRes, emailRes, telegramRes] = await Promise.all([
+      const [webPushRes, emailRes] = await Promise.all([
         user.notify_web_push !== false
           ? sendDailyWebPushForUser({
               userId,
@@ -240,32 +238,20 @@ export async function runDailyAudioGeneration(
               audioUrl: deliveryUrl,
             })
           : Promise.resolve({ sent: false, skipped: true, reason: 'Desactivado por el usuario.' }),
-        user.notify_telegram === true && user.telegram_chat_id
-          ? sendDailyTelegramMessage({
-              chatId: user.telegram_chat_id,
-              userName,
-              fecha: date,
-              summaryText,
-              appLink: faroTodayUrl,
-              audioUrl: deliveryUrl,
-            })
-          : Promise.resolve({ sent: false, skipped: true, reason: 'Telegram no activado.' }),
       ]);
 
-      const anyDelivered = webPushRes.sent > 0 || emailRes.sent || telegramRes.sent;
+      const anyDelivered = webPushRes.sent > 0 || emailRes.sent;
 
       if (anyDelivered) {
         await markDailyAudioDispatched(userId, date, {
           webPush: webPushRes,
           email: emailRes,
-          telegram: telegramRes,
         });
       }
 
       console.log(
         `[Scheduler] ✓ Faro Diario procesado para ${userName} (${userId}) — ` +
-          `Push:${webPushRes.sent}, Email:${emailRes.sent}${emailRes.reason ? ` (${emailRes.reason})` : ''}, ` +
-          `Telegram:${telegramRes.sent}${telegramRes.reason ? ` (${telegramRes.reason})` : ''}.`,
+          `Push:${webPushRes.sent}, Email:${emailRes.sent}${emailRes.reason ? ` (${emailRes.reason})` : ''}.`,
       );
       result.dispatches?.push({
         userId,
@@ -280,11 +266,6 @@ export async function runDailyAudioGeneration(
           ...(emailRes.skipped ? { skipped: true } : {}),
           ...('provider' in emailRes && emailRes.provider ? { provider: emailRes.provider } : {}),
           ...(emailRes.reason ? { reason: emailRes.reason } : {}),
-        },
-        telegram: {
-          sent: telegramRes.sent,
-          ...(telegramRes.skipped ? { skipped: true } : {}),
-          ...(telegramRes.reason ? { reason: telegramRes.reason } : {}),
         },
       });
       if (generatedNow || anyDelivered) {

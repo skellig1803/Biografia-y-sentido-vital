@@ -21,14 +21,14 @@ export const LunarNodeCompass: React.FC<LunarNodeCompassProps> = ({
           <div className="flex items-center gap-2">
             <span className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5">
               <Compass className="w-3.5 h-3.5 text-emerald-400" />
-              Eje de Orientación & Crecimiento
+              Ciclo entre el Nacimiento y la Muerte
             </span>
           </div>
           <h2 className="font-serif text-xl sm:text-2xl font-bold text-stone-100 mt-2">
-            Brújula Vital: Orientación y Dirección de Crecimiento
+            Ciclo de Vida: El Recorrido entre el Nacimiento y la Muerte
           </h2>
           <p className="text-xs text-stone-400 mt-0.5">
-            Este eje señala los aprendizajes previos (Nodo Sur) y la dirección de desarrollo y expansión personal (Nodo Norte) en tu trayectoria vital.
+            Todo en la naturaleza tiene un origen y un horizonte. Este ciclo muestra de dónde vienes (Nodo Sur, tus raíces y dones innatos) y hacia dónde te llama la vida a crecer y florecer (Nodo Norte) a lo largo de toda tu existencia.
           </p>
         </div>
 
@@ -48,7 +48,7 @@ export const LunarNodeCompass: React.FC<LunarNodeCompassProps> = ({
       {/* Dynamic Nodal Guidance Box */}
       <div className="p-4 bg-emerald-500/5 border border-emerald-500/20 rounded-xl">
         <p className="text-xs text-stone-300 leading-relaxed">
-          <strong className="text-emerald-400">Contexto biográfico:</strong> {nodalCycle.cycleMeaning} Al combinarse con tu septenio ({septenioTitle}), el cielo te pide no estancarte en la inercia del pasado y dar un paso consciente hacia tu Nodo Norte.
+          <strong className="text-emerald-400">Ritmo del ciclo vital:</strong> {nodalCycle.cycleMeaning} Al combinarse con tu septenio actual ({septenioTitle}), este gran ciclo te invita a no quedarte en la inercia de lo conocido y a dar un paso consciente hacia tu horizonte de crecimiento.
         </p>
       </div>
 

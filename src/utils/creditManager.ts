@@ -118,7 +118,7 @@ export const CONSULTING_SERVICES: ConsultingService[] = [
       'Lectura de tránsitos diarios con IA entregada cada mañana a las 05:00 AM (ECT)',
       'Análisis diario de tránsitos activos, aspectos benéficos y conflictos a transformar',
       'Notificación directa en tu navegador (Web Push) con enlace inmediato al audio',
-      'Respaldo diario por correo electrónico y canal opcional en Telegram',
+      'Respaldo diario por correo electrónico con enlace directo al audio',
       'Luego $7.99 USD/mes vía PayPal (o pago directo Payphone Ecuador); cancela cuando quieras',
     ],
   },

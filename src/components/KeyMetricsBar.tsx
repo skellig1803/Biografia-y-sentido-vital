@@ -58,7 +58,7 @@ export const KeyMetricsBar: React.FC<KeyMetricsBarProps> = ({ calculation }) => 
           ☊
         </div>
         <div className="overflow-hidden">
-          <span className="text-[10px] uppercase font-bold text-stone-500 block truncate">Nodo Norte</span>
+          <span className="text-[10px] uppercase font-bold text-stone-500 block truncate">Ciclo de Vida (☊)</span>
           <span className="text-xs font-semibold text-emerald-300 truncate block">
             {calculation.lunarNodes.northNode.sign} (C{calculation.lunarNodes.northNode.house})
           </span>
@@ -71,20 +71,20 @@ export const KeyMetricsBar: React.FC<KeyMetricsBarProps> = ({ calculation }) => 
           S{calculation.currentSeptenio.number}
         </div>
         <div className="overflow-hidden">
-          <span className="text-[10px] uppercase font-bold text-stone-500 block truncate">Septenio Actual</span>
+          <span className="text-[10px] uppercase font-bold text-stone-500 block truncate">Septenio (7 Años)</span>
           <span className="text-xs font-semibold text-amber-300 truncate block">
             {calculation.currentSeptenio.ageRange}
           </span>
         </div>
       </div>
 
-      {/* Año de Vida */}
+      {/* Ciclo Anual */}
       <div className="bg-stone-900/90 border border-stone-800 rounded-xl p-3.5 flex items-center gap-3">
         <div className="w-9 h-9 rounded-lg bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-purple-400 font-bold text-xs">
           C{calculation.yearOfLife.profectionHouse}
         </div>
         <div className="overflow-hidden">
-          <span className="text-[10px] uppercase font-bold text-stone-500 block truncate">Año {calculation.yearOfLife.currentYearOfLife} de Vida</span>
+          <span className="text-[10px] uppercase font-bold text-stone-500 block truncate">Ciclo Anual (Año {calculation.yearOfLife.currentYearOfLife})</span>
           <span className="text-xs font-semibold text-purple-300 truncate block">
             Regente {calculation.yearOfLife.lordOfYear}
           </span>

@@ -41,7 +41,6 @@ import {
   getUserNotificationPrefs,
   updateUserNotificationPrefs,
 } from '../lib/pushSubscriptions.js';
-import { createAssistantRouter } from './assistant/webhook.js';
 import { runDailyAudioGeneration } from './scheduler/dailyAudioScheduler.js';
 import { computeDailyTransitsPoint4 } from './scheduler/dailyTransits.js';
 import { generateDailyAudio } from './scheduler/audioGenerator.js';
@@ -1648,9 +1647,6 @@ app.post(['/api/synthesis', '/synthesis'], async (req, res) => {
   }
 });
 
-// Google Assistant Fulfillment Webhook
-app.use('/api/assistant/webhook', createAssistantRouter());
-
 // Endpoint para disparar manualmente (POST) o via Vercel Cron (GET) la generación de audio diario
 app.all(['/api/scheduler/run-daily', '/scheduler/run-daily'], async (req, res) => {
   if (req.method !== 'GET' && req.method !== 'POST') {
@@ -1812,7 +1808,7 @@ app.post(['/api/notifications/push/test', '/notifications/push/test'], async (re
   }
 });
 
-// 5. Consultar y actualizar preferencias de canales (Web Push, Correo, Telegram)
+// 5. Consultar y actualizar preferencias de canales (Web Push, Correo)
 app.get(['/api/notifications/preferences', '/notifications/preferences'], async (req, res) => {
   try {
     const tokenData = extractRequestProfileToken(req);
@@ -1832,12 +1828,10 @@ app.post(['/api/notifications/preferences', '/notifications/preferences'], async
     if (!tokenData) {
       return res.status(401).json({ success: false, error: 'Vincula tu perfil primero.' });
     }
-    const { notify_web_push, notify_email, notify_telegram, telegram_chat_id } = req.body || {};
+    const { notify_web_push, notify_email } = req.body || {};
     const updated = await updateUserNotificationPrefs(tokenData.userId, {
       notify_web_push,
       notify_email,
-      notify_telegram,
-      telegram_chat_id,
     });
     return res.json({ success: true, preferences: updated });
   } catch (err: any) {
