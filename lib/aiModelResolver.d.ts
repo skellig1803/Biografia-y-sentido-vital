@@ -5,6 +5,10 @@ export function markModelUnavailable(modelName: string): void;
 export function isModelUnavailableError(err: unknown): boolean;
 export function resolveGeminiTextModels(client?: any): Promise<string[]>;
 export function resolveGeminiTtsModels(client?: any): Promise<string[]>;
+export function getThinkingLevelForModel(
+  modelName: string,
+  preferMinimal?: boolean
+): 'minimal' | 'low' | undefined;
 export function getAiModelResolverStatus(): {
   cachedAt: string | null;
   textModels: string[];

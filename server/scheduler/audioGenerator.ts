@@ -7,15 +7,17 @@ import {
   resolveGeminiTtsModels,
   isModelUnavailableError,
   markModelUnavailable,
+  getThinkingLevelForModel,
 } from '../../lib/aiModelResolver.js';
 
 // ---------------------------------------------------------------------------
 // Constantes de configuración
 // ---------------------------------------------------------------------------
 
-const MAX_INTENTOS = 3;
-const DELAY_ENTRE_INTENTOS_MS = 5_000;
-const TIMEOUT_POR_INTENTO_MS = 120_000;
+const MAX_INTENTOS = 2;
+const DELAY_ENTRE_INTENTOS_MS = 1_500;
+const TIMEOUT_POR_INTENTO_MS = 22_000;
+const TTS_PER_MODEL_TIMEOUT_MS = 16_000;
 
 // ---------------------------------------------------------------------------
 // Helpers internos
@@ -100,24 +102,29 @@ REGLAS CRÍTICAS OBLIGATORIAS:
   // 1. Intentar con Gemini
   if (geminiKey) {
     try {
-      const client = new GoogleGenAI({ apiKey: geminiKey });
-      const textModels = await resolveGeminiTextModels(client);
+      const client = new GoogleGenAI({
+        apiKey: geminiKey,
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      });
+      const textModels = (await resolveGeminiTextModels(client)).slice(0, 2);
       for (const model of textModels) {
         try {
-          const response = await conTimeout(
-            client.models.generateContent({
-              model,
-              contents: promptInstruccion,
-              config: {
-                temperature: 0.6,
-                maxOutputTokens: 250,
-              },
-            }),
-            10_000,
+          const thinkingLevel = getThinkingLevelForModel(model, true);
+          const payload: Record<string, any> = {
+            model,
+            input: promptInstruccion,
+            store: false,
+          };
+          if (thinkingLevel) {
+            payload.generation_config = { thinking_level: thinkingLevel };
+          }
+          const interaction = await conTimeout(
+            client.interactions.create(payload as any),
+            8_000,
             `Gemini spoken script (${model})`,
           );
 
-          const text = response.text ? response.text.trim() : '';
+          const text = interaction.output_text ? interaction.output_text.trim() : '';
           if (text && text.length > 50) {
             return sanitizeWordCount(text, user.nombre);
           }
@@ -185,20 +192,27 @@ REGLAS CRÍTICAS OBLIGATORIAS:
  * probando automáticamente desde el modelo más nuevo usable con degradación elegante.
  */
 async function llamarApiTts(prompt: string, apiKey: string): Promise<Buffer> {
-  const client = new GoogleGenAI({ apiKey });
+  const client = new GoogleGenAI({
+    apiKey,
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+  });
   let ultimoError: unknown;
 
-  const ttsModels = await resolveGeminiTtsModels(client);
+  const ttsModels = (await resolveGeminiTtsModels(client)).slice(0, 2);
   for (const modelName of ttsModels) {
     try {
-      const interaction = await client.interactions.create({
-        model: modelName,
-        input: prompt,
-        response_modalities: ['audio'],
-        generation_config: {
-          speech_config: [{ voice: 'achernar', language: 'es-ES' }],
-        },
-      });
+      const interaction = await conTimeout(
+        client.interactions.create({
+          model: modelName,
+          input: prompt,
+          response_modalities: ['audio'],
+          generation_config: {
+            speech_config: [{ voice: 'achernar', language: 'es-ES' }],
+          },
+        }),
+        TTS_PER_MODEL_TIMEOUT_MS,
+        `Gemini TTS (${modelName})`,
+      );
 
       // Recorrer los steps para encontrar el audio base64
       for (const step of interaction.steps) {
