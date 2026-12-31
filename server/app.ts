@@ -49,6 +49,12 @@ import {
   isWebPushConfigured,
   sendWebPushToSubscription,
 } from './scheduler/webPushSender.js';
+import { computeAnnualTransits } from './scheduler/annualTransits.js';
+import {
+  getEgmContextForUser,
+  applyEgmUserAction,
+  recordDailyRead,
+} from '../lib/egmStore.js';
 
 dotenv.config();
 
@@ -1299,6 +1305,9 @@ app.get(['/api/user/daily-audio', '/user/daily-audio'], async (req, res) => {
     }
 
     const signedUrl = (await getSignedAudioUrl(user.id, targetDate)) || cached.audio_url;
+    // Registrar lectura en la capa ligera Goldfish (sin bloquear la respuesta)
+    recordDailyRead(user.id).catch(() => {});
+
     return res.json({
       success: true,
       available: true,
@@ -1836,6 +1845,64 @@ app.post(['/api/notifications/preferences', '/notifications/preferences'], async
     return res.json({ success: true, preferences: updated });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: err?.message || 'Error actualizando preferencias' });
+  }
+});
+
+// 6. Tránsitos anuales (Pequeños Múltiplos Ene–Dic) calculados en servidor con Swiss Ephemeris
+app.post(['/api/transits/annual', '/transits/annual'], (req, res) => {
+  try {
+    const { planets, year, orbMax } = req.body || {};
+    if (!Array.isArray(planets) || planets.length === 0) {
+      return res.status(400).json({ success: false, error: 'Se requiere la lista de planetas natales.' });
+    }
+    const sanitized = planets
+      .filter((p: any) => p && typeof p.id === 'string' && Number.isFinite(Number(p.longitude)))
+      .map((p: any) => ({
+        id: String(p.id),
+        name: typeof p.name === 'string' ? p.name : undefined,
+        longitude: Number(p.longitude),
+      }));
+
+    if (sanitized.length === 0) {
+      return res.status(400).json({ success: false, error: 'Posiciones natales inválidas.' });
+    }
+
+    const result = computeAnnualTransits(
+      sanitized,
+      Number(year) || new Date().getUTCFullYear(),
+      Number(orbMax) || 5,
+    );
+    return res.json(result);
+  } catch (err: any) {
+    console.error('[Annual Transits] Error:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Error calculando tránsitos anuales' });
+  }
+});
+
+// 7. Estado ligero EGM (capa Goldfish + ancla biográfica opcional)
+app.get(['/api/user/egm-state', '/user/egm-state'], async (req, res) => {
+  try {
+    const tokenData = extractRequestProfileToken(req);
+    if (!tokenData) {
+      return res.status(401).json({ success: false, error: 'Vincula tu perfil para sincronizar tu memoria.' });
+    }
+    const bundle = await getEgmContextForUser(tokenData.userId);
+    return res.json({ success: true, ...bundle });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Error consultando memoria EGM' });
+  }
+});
+
+app.patch(['/api/user/egm-state', '/user/egm-state'], async (req, res) => {
+  try {
+    const tokenData = extractRequestProfileToken(req);
+    if (!tokenData) {
+      return res.status(401).json({ success: false, error: 'Vincula tu perfil para actualizar tu memoria.' });
+    }
+    const bundle = await applyEgmUserAction(tokenData.userId, req.body || {});
+    return res.json({ success: true, ...bundle });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Error actualizando memoria EGM' });
   }
 });
 
