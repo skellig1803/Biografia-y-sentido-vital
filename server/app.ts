@@ -32,6 +32,7 @@ import {
   cancelSubscription,
   checkAndSyncSubscriptionStatus,
   renewSubscriptionByExternalId,
+  getUserSubscriptions,
 } from '../lib/subscriptions.js';
 import { getDailyAudio } from '../lib/dailyAudioCache.js';
 import {
@@ -49,6 +50,7 @@ import {
   isWebPushConfigured,
   sendWebPushToSubscription,
 } from './scheduler/webPushSender.js';
+import { sendDailyFaroEmail } from './scheduler/emailSender.js';
 import { computeAnnualTransits } from './scheduler/annualTransits.js';
 import {
   getEgmContextForUser,
@@ -280,9 +282,9 @@ app.get(['/api/billing/config', '/billing/config'], (req, res) => {
       {
         id: 'service_faro_diario',
         name: 'Faro Diario - Suscripción Audio WhatsApp & Web',
-        tagline: 'Audio de sincronización vital matutino generado con IA (7 días gratis de prueba)',
+        tagline: 'Audio de sincronización vital matutino generado con IA (5 días gratis sin tarjeta)',
         type: 'subscription',
-        typeLabel: '7 días gratis • Luego $7.99/mes',
+        typeLabel: '5 días gratis • Luego $7.99/mes',
         price: 7.99,
         billingInterval: 'mes',
         netEstimateUsd: 7.35,
@@ -290,13 +292,12 @@ app.get(['/api/billing/config', '/billing/config'], (req, res) => {
         paypalCheckoutUrl: rawFaroUrl,
         payphoneCheckoutUrl: process.env.PAYPHONE_URL_FARO_DIARIO || null,
         paypalPlanId: resolvedFaroPlanId,
-        deliverable: 'Nota de voz matutina en WhatsApp y reproductor web privado (Nodo Lunar + Septenio + Nodo Anual + Tránsitos del día)',
+        deliverable: 'Nota de voz matutina y reproductor web privado (Nodo Lunar + Septenio + Nodo Anual + Tránsitos del día)',
         features: [
-          '7 días de prueba sin costo en PayPal antes del primer cobro mensual',
-          'Nota de voz matutina personalizada generada cada día con IA',
-          'Síntesis activa: Nodo Lunar + Septenio + Nodo Anual + Tránsitos diarios',
-          'Entrega matutina directa a tu WhatsApp y reproductor web',
-          'Suscripción mensual recurrente vía PayPal ($7.99/mes tras la prueba) o Payphone Ecuador',
+          '5 días de prueba sin costo y sin ingresar tarjeta (válido para PayPal y Payphone)',
+          'Síntesis matutina personalizada generada cada día con IA',
+          'Entrega diaria por notificación Web Push, correo y reproductor web',
+          'Pasados los 5 días, paga $7.99/mes vía PayPal o Payphone Ecuador para continuar',
         ],
       },
       {
@@ -681,9 +682,9 @@ app.post(['/api/paypal/webhook', '/paypal/webhook'], async (req, res) => {
         if (user) {
           if (
             eventType === 'BILLING.SUBSCRIPTION.ACTIVATED' ||
-            eventType === 'BILLING.SUBSCRIPTION.CREATED' ||
             eventType === 'BILLING.SUBSCRIPTION.RE-ACTIVATED' ||
-            (eventType === 'BILLING.SUBSCRIPTION.UPDATED' && String(resource?.status || '').toUpperCase() === 'ACTIVE')
+            ((eventType === 'BILLING.SUBSCRIPTION.CREATED' || eventType === 'BILLING.SUBSCRIPTION.UPDATED') &&
+              String(resource?.status || '').toUpperCase() === 'ACTIVE')
           ) {
             const subId = String(resource?.id || `sub_pp_${user.id}`);
             const planId = String(resource?.plan_id || 'faro_diario_mensual');
@@ -1285,6 +1286,152 @@ app.post(['/api/user/credits/consume', '/user/credits/consume'], async (req, res
   }
 });
 
+// Activar prueba gratuita propia de 5 días para Faro Diario (sin tarjeta, válida para PayPal y Payphone)
+app.post(['/api/user/start-trial', '/user/start-trial'], async (req, res) => {
+  try {
+    const tokenData = extractRequestProfileToken(req);
+    const {
+      email,
+      nombre,
+      name,
+      fecha_nacimiento,
+      birthDate,
+      hora_nacimiento,
+      birthTime,
+      lugar_nacimiento,
+      placeName,
+      latitude,
+      longitude,
+      timezone,
+      ianaTimeZone,
+    } = req.body || {};
+
+    let user: any = null;
+    if (tokenData) {
+      user = await getUserById(tokenData.userId);
+    }
+
+    const userEmail = String(email || tokenData?.email || '').trim().toLowerCase();
+    if (!user && (!userEmail || !userEmail.includes('@'))) {
+      return res.status(400).json({ success: false, error: 'Ingresa un correo electrónico válido para iniciar tus 5 días gratis.' });
+    }
+
+    const birthDateVal = String(fecha_nacimiento || birthDate || '').trim();
+    if (!user && !birthDateVal) {
+      return res.status(400).json({ success: false, error: 'Ingresa tu fecha de nacimiento para personalizar Faro Diario.' });
+    }
+
+    if (!user) {
+      const existing = await getUserByEmail(userEmail);
+      if (existing) {
+        const storedBirth = String(existing.fecha_nacimiento || '').slice(0, 10);
+        const providedBirth = birthDateVal.slice(0, 10);
+        if (storedBirth !== providedBirth && storedBirth !== '1990-01-01') {
+          return res.status(403).json({
+            success: false,
+            error: 'Este correo ya tiene un perfil registrado. Recupera tu sesión en "Mi Perfil" verificando tu fecha de nacimiento.',
+          });
+        }
+        user = existing;
+      } else {
+        user = await upsertUserProfile({
+          email: userEmail,
+          nombre: nombre || name || 'Suscriptor',
+          fecha_nacimiento: birthDateVal,
+          hora_nacimiento: hora_nacimiento || birthTime || '12:00',
+          lugar_nacimiento: lugar_nacimiento || placeName || 'Desconocido',
+          latitude: typeof latitude === 'number' ? latitude : null,
+          longitude: typeof longitude === 'number' ? longitude : null,
+          timezone: timezone || ianaTimeZone || 'America/Guayaquil',
+          whatsapp: null,
+        });
+      }
+    }
+
+    const subs = await getUserSubscriptions(user.id);
+    const nowMs = Date.now();
+    const activeSub = subs.find(
+      (s: any) =>
+        s.status === 'active' &&
+        s.current_period_end &&
+        new Date(s.current_period_end).getTime() > nowMs,
+    );
+
+    const profileToken = signProfileToken(user.id, user.email);
+
+    if (activeSub) {
+      const isTrial =
+        activeSub.plan_id === 'faro_diario_trial' ||
+        String(activeSub.polar_subscription_id || '').startsWith('trial_5d_');
+      return res.json({
+        success: true,
+        alreadyActive: true,
+        isTrial,
+        trialEndsAt: activeSub.current_period_end,
+        profileToken,
+        user: {
+          id: user.id,
+          email: user.email,
+          nombre: user.nombre,
+          credits: typeof user.credits === 'number' ? user.credits : 5,
+          suscripcion_activa: true,
+        },
+        message: isTrial
+          ? `Tu prueba gratuita ya está activa hasta el ${String(activeSub.current_period_end).slice(0, 10)}.`
+          : 'Ya tienes una suscripción activa a Faro Diario.',
+      });
+    }
+
+    const usedTrial = subs.some(
+      (s: any) =>
+        s.plan_id === 'faro_diario_trial' ||
+        String(s.polar_subscription_id || '').startsWith('trial_5d_'),
+    );
+    if (usedTrial) {
+      return res.status(409).json({
+        success: false,
+        trialExhausted: true,
+        profileToken,
+        error:
+          'Ya utilizaste tu prueba gratuita de 5 días. Para continuar con Faro Diario ($7.99 USD/mes), realiza tu pago vía PayPal o Payphone.',
+      });
+    }
+
+    const startIso = new Date(nowMs).toISOString();
+    const endIso = new Date(nowMs + 5 * 24 * 60 * 60 * 1000).toISOString();
+    await upsertSubscription({
+      userId: user.id,
+      subscriptionId: `trial_5d_${user.id}`,
+      planId: 'faro_diario_trial',
+      status: 'active',
+      currentPeriodStart: startIso,
+      currentPeriodEnd: endIso,
+    });
+
+    return res.json({
+      success: true,
+      alreadyActive: false,
+      isTrial: true,
+      trialEndsAt: endIso,
+      profileToken,
+      user: {
+        id: user.id,
+        email: user.email,
+        nombre: user.nombre,
+        credits: typeof user.credits === 'number' ? user.credits : 5,
+        suscripcion_activa: true,
+      },
+      message: `¡Prueba gratuita de 5 días activada! Disfruta Faro Diario hasta el ${endIso.slice(0, 10)}. Luego podrás continuar pagando $7.99 USD/mes vía PayPal o Payphone.`,
+    });
+  } catch (error: any) {
+    console.error('Error iniciando prueba gratuita de 5 días:', error);
+    return res.status(500).json({
+      success: false,
+      error: error?.message || 'No se pudo activar la prueba gratuita de 5 días.',
+    });
+  }
+});
+
 // Obtener el audio matutino más reciente del suscriptor para el reproductor web
 app.get(['/api/user/daily-audio', '/user/daily-audio'], async (req, res) => {
   try {
@@ -1845,6 +1992,53 @@ app.post(['/api/notifications/preferences', '/notifications/preferences'], async
     return res.json({ success: true, preferences: updated });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: err?.message || 'Error actualizando preferencias' });
+  }
+});
+
+// 5b. Enviar correo de prueba de Faro Diario y devolver diagnóstico real del proveedor (Resend / Brevo)
+app.post(['/api/notifications/test-email', '/notifications/test-email'], async (req, res) => {
+  try {
+    const tokenData = extractRequestProfileToken(req);
+    if (!tokenData) {
+      return res.status(401).json({ success: false, error: 'Vincula tu perfil primero para probar el envío por correo.' });
+    }
+    const user = await getUserById(tokenData.userId);
+    if (!user?.email) {
+      return res.status(400).json({ success: false, error: 'Tu perfil no tiene un correo electrónico válido.' });
+    }
+
+    const appUrl = (process.env.APP_URL || 'https://www.farobiografico.com').replace(/\/+$/, '');
+    const todayIso = new Date().toISOString().split('T')[0];
+    const emailRes = await sendDailyFaroEmail({
+      toEmail: user.email,
+      userName: user.nombre || 'Viajero',
+      fecha: todayIso,
+      summaryText:
+        'Este es un correo de verificación de Faro Diario. Si lo recibiste, tu respaldo diario por correo electrónico está funcionando correctamente.',
+      appLink: `${appUrl}/?tab=transits`,
+      audioUrl: null,
+    });
+
+    if (!emailRes.sent) {
+      return res.status(502).json({
+        success: false,
+        provider: emailRes.provider || null,
+        error: emailRes.reason || 'No se pudo enviar el correo de prueba.',
+      });
+    }
+
+    return res.json({
+      success: true,
+      provider: emailRes.provider,
+      to: user.email,
+      messageId: emailRes.messageId,
+    });
+  } catch (err: any) {
+    console.error('[Email Test] Error:', err);
+    return res.status(500).json({
+      success: false,
+      error: err?.message || 'Error enviando correo de prueba.',
+    });
   }
 });
 

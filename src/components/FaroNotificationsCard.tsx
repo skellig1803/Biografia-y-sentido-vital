@@ -29,6 +29,7 @@ export const FaroNotificationsCard: React.FC = () => {
   const [hasProfile] = useState(() => Boolean(getProfileToken()));
   const [notifyEmail, setNotifyEmail] = useState(true);
   const [savingPrefs, setSavingPrefs] = useState(false);
+  const [testingEmail, setTestingEmail] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -138,6 +139,37 @@ export const FaroNotificationsCard: React.FC = () => {
     }
   };
 
+  const handleTestEmail = async () => {
+    const token = getProfileToken();
+    if (!token) return;
+    setTestingEmail(true);
+    setStatusMsg(null);
+    try {
+      const res = await fetch('/api/notifications/test-email', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-profile-token': token,
+        },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'No se pudo enviar el correo de prueba.');
+      }
+      setStatusMsg({
+        type: 'ok',
+        text: `Correo de prueba enviado a ${data.to} vía ${data.provider || 'proveedor de correo'}. Revisa tu bandeja o spam.`,
+      });
+    } catch (err: any) {
+      setStatusMsg({
+        type: 'err',
+        text: err?.message || 'Error enviando el correo de prueba.',
+      });
+    } finally {
+      setTestingEmail(false);
+    }
+  };
+
   return (
     <div className="bg-stone-950/70 border border-stone-800 rounded-xl p-4 sm:p-5 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -232,6 +264,20 @@ export const FaroNotificationsCard: React.FC = () => {
           >
             {savingPrefs && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             <span>Guardar preferencia</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleTestEmail}
+            disabled={testingEmail}
+            className="px-4 py-2.5 rounded-lg bg-stone-900 hover:bg-stone-800 border border-amber-500/30 text-amber-300 font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+          >
+            {testingEmail ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Mail className="w-3.5 h-3.5" />
+            )}
+            <span>Probar correo</span>
           </button>
         </div>
       )}

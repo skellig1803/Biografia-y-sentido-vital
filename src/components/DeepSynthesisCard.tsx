@@ -26,6 +26,23 @@ interface DeepSynthesisCardProps {
   onOpenSubscriptionModal?: () => void;
 }
 
+const LIFE_AREA_HOUSES: Array<{ house: number; title: string; meaning: string }> = [
+  { house: 1, title: 'Identidad', meaning: 'Cuerpo, personalidad y presencia' },
+  { house: 2, title: 'Recursos', meaning: 'Economía, valores y sustento' },
+  { house: 3, title: 'Comunicación', meaning: 'Mente, entorno cercano y aprendizaje' },
+  { house: 4, title: 'Hogar y raíces', meaning: 'Familia, historia e intimidad' },
+  { house: 5, title: 'Creatividad', meaning: 'Expresión personal, hijos y disfrute' },
+  { house: 6, title: 'Rutina y salud', meaning: 'Hábitos cotidianos y servicio' },
+  { house: 7, title: 'Vínculos', meaning: 'Pareja, acuerdos y relaciones' },
+  { house: 8, title: 'Transformación', meaning: 'Cambios profundos y recursos compartidos' },
+  { house: 9, title: 'Sentido de vida', meaning: 'Visión, estudios y viajes' },
+  { house: 10, title: 'Vocación', meaning: 'Profesión, metas y aporte público' },
+  { house: 11, title: 'Comunidad', meaning: 'Amistades e ideales colectivos' },
+  { house: 12, title: 'Vida interior', meaning: 'Descanso, cierre de ciclos y retiro' },
+];
+
+const MAX_SELECTED_HOUSES = 3;
+
 export const DeepSynthesisCard: React.FC<DeepSynthesisCardProps> = ({
   calculation,
   onOpenCreditsModal,
@@ -47,6 +64,16 @@ export const DeepSynthesisCard: React.FC<DeepSynthesisCardProps> = ({
   const [copied, setCopied] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showNoCreditNotice, setShowNoCreditNotice] = useState(false);
+  const [selectedHouses, setSelectedHouses] = useState<number[]>([]);
+  const [vitalQuestion, setVitalQuestion] = useState<string>('');
+
+  const toggleHouse = (houseNum: number) => {
+    setSelectedHouses((prev) => {
+      if (prev.includes(houseNum)) return prev.filter((h) => h !== houseNum);
+      if (prev.length >= MAX_SELECTED_HOUSES) return prev;
+      return [...prev, houseNum].sort((a, b) => a - b);
+    });
+  };
 
   // Sync cache if calculation changes
   useEffect(() => {
@@ -197,6 +224,11 @@ export const DeepSynthesisCard: React.FC<DeepSynthesisCardProps> = ({
         yearsUntilReturn: calculation.lunarNodes.nodalCycle?.yearsUntilReturn,
       };
 
+      const selectedLifeAreas = selectedHouses.map((num) => {
+        const area = LIFE_AREA_HOUSES.find((h) => h.house === num);
+        return area ? `Casa ${area.house} (${area.title}: ${area.meaning})` : `Casa ${num}`;
+      });
+
       const fallbackData: SynthesisFallbackInput = {
         name: calculation.birthData.name,
         exactAgeFormatted: calculation.exactAge.formatted,
@@ -215,6 +247,8 @@ export const DeepSynthesisCard: React.FC<DeepSynthesisCardProps> = ({
         activeTransitsRaw,
         currentSkyPositions,
         todayDate: calculation.currentTransits?.transitDate,
+        selectedLifeAreas: selectedLifeAreas.length > 0 ? selectedLifeAreas : undefined,
+        vitalQuestion: vitalQuestion.trim() ? vitalQuestion.trim().slice(0, 300) : undefined,
         currentSeptenio: calculation.currentSeptenio,
         yearOfLife: calculation.yearOfLife,
         lunarNodes: calculation.lunarNodes,
@@ -438,6 +472,78 @@ export const DeepSynthesisCard: React.FC<DeepSynthesisCardProps> = ({
               </p>
             </div>
 
+            {/* Selector opcional de área vital (12 casas) y pregunta actual */}
+            <div className="text-left p-4 sm:p-5 rounded-xl bg-stone-950/80 border border-stone-800 space-y-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <div>
+                  <h4 className="text-xs sm:text-sm font-semibold text-stone-100">
+                    Enfoca tu lectura (opcional) — 12 casas
+                  </h4>
+                  <p className="text-[11px] text-stone-400 mt-0.5">
+                    Elige hasta {MAX_SELECTED_HOUSES} áreas vitales para dar prioridad en la síntesis.
+                  </p>
+                </div>
+                <span className="text-[11px] text-amber-300 font-medium">
+                  {selectedHouses.length}/{MAX_SELECTED_HOUSES} seleccionadas
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {LIFE_AREA_HOUSES.map((area) => {
+                  const isSelected = selectedHouses.includes(area.house);
+                  const isDisabled = !isSelected && selectedHouses.length >= MAX_SELECTED_HOUSES;
+                  return (
+                    <button
+                      key={area.house}
+                      type="button"
+                      aria-pressed={isSelected}
+                      disabled={isDisabled}
+                      onClick={() => toggleHouse(area.house)}
+                      className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                        isSelected
+                          ? 'bg-amber-500/15 border-amber-500/60 text-stone-100'
+                          : 'bg-stone-900/70 border-stone-800 text-stone-300 hover:border-stone-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-[11px] font-semibold text-amber-300">
+                          Casa {area.house} · {area.title}
+                        </span>
+                        {isSelected && <Check className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
+                      </div>
+                      <p className="text-[10px] text-stone-400 leading-snug mt-0.5">
+                        {area.meaning}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="vital-question-input"
+                  className="block text-xs font-medium text-stone-200"
+                >
+                  Pregunta o situación actual (opcional)
+                </label>
+                <textarea
+                  id="vital-question-input"
+                  rows={2}
+                  maxLength={300}
+                  value={vitalQuestion}
+                  onChange={(e) => setVitalQuestion(e.target.value)}
+                  placeholder="Ejemplo: Estoy evaluando un cambio de trabajo este año y quiero ordenar mis prioridades."
+                  className="w-full px-3 py-2 rounded-lg bg-stone-900 border border-stone-700 text-xs text-stone-100 placeholder:text-stone-500 focus:outline-none focus:border-amber-500/60 resize-none"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-stone-400">
+                  <span>
+                    No incluyas datos médicos ni nombres completos de terceros. Se usa solo para enfocar esta lectura.
+                  </span>
+                  <span>{vitalQuestion.length}/300</span>
+                </div>
+              </div>
+            </div>
+
             {/* Action Trigger Area */}
             <div className="pt-3 space-y-3">
               {isLoading ? (
@@ -509,6 +615,57 @@ export const DeepSynthesisCard: React.FC<DeepSynthesisCardProps> = ({
             </div>
           </div>
 
+          {/* Selector opcional para reenfocar y regenerar */}
+          <details className="bg-stone-950/70 border border-stone-800 rounded-xl px-4 py-3 text-xs">
+            <summary className="cursor-pointer font-medium text-stone-200 hover:text-amber-300 transition-colors">
+              Ajustar áreas vitales (12 casas) o pregunta antes de regenerar
+              {selectedHouses.length > 0 ? ` · ${selectedHouses.length} seleccionadas` : ''}
+            </summary>
+            <div className="pt-3 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {LIFE_AREA_HOUSES.map((area) => {
+                  const isSelected = selectedHouses.includes(area.house);
+                  const isDisabled = !isSelected && selectedHouses.length >= MAX_SELECTED_HOUSES;
+                  return (
+                    <button
+                      key={`unlocked-${area.house}`}
+                      type="button"
+                      aria-pressed={isSelected}
+                      disabled={isDisabled}
+                      onClick={() => toggleHouse(area.house)}
+                      className={`p-2 rounded-lg border text-left transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                        isSelected
+                          ? 'bg-amber-500/15 border-amber-500/60 text-stone-100'
+                          : 'bg-stone-900/70 border-stone-800 text-stone-300 hover:border-stone-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[11px] font-semibold text-amber-300">
+                          Casa {area.house} · {area.title}
+                        </span>
+                        {isSelected && <Check className="w-3 h-3 text-amber-400 shrink-0" />}
+                      </div>
+                      <p className="text-[10px] text-stone-400 leading-snug mt-0.5">{area.meaning}</p>
+                    </button>
+                  );
+                })}
+              </div>
+              <textarea
+                rows={2}
+                maxLength={300}
+                value={vitalQuestion}
+                onChange={(e) => setVitalQuestion(e.target.value)}
+                aria-label="Pregunta o situación actual (opcional)"
+                placeholder="Ejemplo: Quiero enfocar esta nueva perspectiva en mi vocación y ritmo de descanso."
+                className="w-full px-3 py-2 rounded-lg bg-stone-900 border border-stone-700 text-xs text-stone-100 placeholder:text-stone-500 focus:outline-none focus:border-amber-500/60 resize-none"
+              />
+              <div className="flex items-center justify-between text-[10px] text-stone-400">
+                <span>No incluyas datos médicos ni nombres completos de terceros.</span>
+                <span>{vitalQuestion.length}/300</span>
+              </div>
+            </div>
+          </details>
+
           {/* Reading Text Container with Full Markdown Rendering */}
           <div className="p-6 bg-stone-950 rounded-xl border border-stone-800 text-stone-200 shadow-inner print:bg-white print:text-black print:border-none">
             <MarkdownRenderer content={aiReading} />
@@ -531,7 +688,7 @@ export const DeepSynthesisCard: React.FC<DeepSynthesisCardProps> = ({
                 onClick={onOpenSubscriptionModal}
                 className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold text-xs shrink-0 flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md"
               >
-                <span>Probar Faro Diario 7 días gratis ($7.99/mes)</span>
+                <span>Probar Faro Diario 5 días gratis ($7.99/mes)</span>
               </button>
             )}
           </div>

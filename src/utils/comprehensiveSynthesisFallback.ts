@@ -78,6 +78,8 @@ export interface SynthesisFallbackInput {
   currentSkyPositions?: string;
   todayDate?: string;
   activeTransitsRaw?: ActiveTransitItem[];
+  selectedLifeAreas?: string[];
+  vitalQuestion?: string;
 
   // Rich individual objects directly from the other tabs
   currentSeptenio?: SeptenioData;

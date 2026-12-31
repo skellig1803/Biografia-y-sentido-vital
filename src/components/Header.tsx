@@ -1,5 +1,5 @@
 import React from 'react';
-import { Compass, Sparkles, PlusCircle, ShieldCheck, UserCheck } from 'lucide-react';
+import { Compass, Sparkles, PlusCircle, ShieldCheck, UserCheck, Info } from 'lucide-react';
 const logoUrl = '/faro_biografico_logo.jpg';
 
 interface HeaderProps {
@@ -7,6 +7,7 @@ interface HeaderProps {
   creditBalance?: number;
   onOpenCreditsModal?: () => void;
   onOpenLegal?: () => void;
+  onOpenAbout?: () => void;
   onOpenRestoreProfile?: () => void;
 }
 
@@ -14,6 +15,7 @@ export const Header: React.FC<HeaderProps> = ({
   creditBalance = 5,
   onOpenCreditsModal,
   onOpenLegal,
+  onOpenAbout,
   onOpenRestoreProfile,
 }) => {
   return (
@@ -52,11 +54,25 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
+          {onOpenAbout && (
+            <button
+              type="button"
+              onClick={onOpenAbout}
+              aria-label="Acerca de Faro Biográfico"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-stone-950/60 border border-stone-800 hover:border-amber-500/40 text-stone-300 hover:text-amber-300 text-xs transition-all cursor-pointer"
+              title="Quién está detrás de Faro Biográfico y sus fuentes"
+            >
+              <Info className="w-3.5 h-3.5 text-amber-400" />
+              <span className="hidden sm:inline">Acerca de</span>
+            </button>
+          )}
+
           {onOpenLegal && (
             <button
               type="button"
               onClick={onOpenLegal}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-stone-950/60 border border-stone-800 hover:border-purple-500/40 text-stone-400 hover:text-stone-200 text-xs transition-all cursor-pointer"
+              aria-label="Aviso legal y privacidad"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-stone-950/60 border border-stone-800 hover:border-purple-500/40 text-stone-300 hover:text-stone-100 text-xs transition-all cursor-pointer"
               title="Centro Legal, Términos y Transparencia"
             >
               <ShieldCheck className="w-3.5 h-3.5 text-purple-400" />

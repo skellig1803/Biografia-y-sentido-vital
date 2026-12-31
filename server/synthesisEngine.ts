@@ -2,6 +2,11 @@ import dotenv from 'dotenv';
 import { GoogleGenAI } from '@google/genai';
 import { reportDeveloperError, classifyErrorCategory } from '../lib/errorLogger.js';
 import {
+  resolveGeminiTextModels,
+  isModelUnavailableError,
+  markModelUnavailable,
+} from '../lib/aiModelResolver.js';
+import {
   SynthesisFallbackInput,
 } from '../src/utils/comprehensiveSynthesisFallback.js';
 
@@ -166,7 +171,18 @@ export async function generateSynthesisReading(body: any): Promise<{
     currentTransits,
     isRegeneration,
     regenerationCount,
+    selectedLifeAreas,
+    vitalQuestion,
   } = body || {};
+
+  const safeLifeAreas = Array.isArray(selectedLifeAreas)
+    ? selectedLifeAreas
+        .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+        .map((item) => item.trim().slice(0, 120))
+        .slice(0, 3)
+    : [];
+  const safeVitalQuestion =
+    typeof vitalQuestion === 'string' ? vitalQuestion.trim().slice(0, 300) : '';
 
   const septenioStr =
     septenioCode ||
@@ -361,7 +377,14 @@ ${natalPlanetsSummary ? `- Posiciones natales clave: ${natalPlanetsSummary}.` : 
 ${detailedTransitsStr}
 ${transitHouseActivations && Array.isArray(transitHouseActivations) && transitHouseActivations.length > 0 ? `- Áreas natales (casas) activadas hoy por el cielo:\n${transitHouseActivations.join('\n')}\n` : ''}
 ${currentSkyPositions ? `Posiciones del cielo de hoy: ${currentSkyPositions}.` : ''}${regenNote}
-
+${
+  safeLifeAreas.length > 0 || safeVitalQuestion
+    ? `\n[CONTEXTO PERSONAL DEL CONSULTANTE (OPCIONAL)]:
+${safeLifeAreas.length > 0 ? `- Áreas vitales (casas) elegidas para enfocar la lectura: ${safeLifeAreas.join('; ')}.` : ''}
+${safeVitalQuestion ? `- Pregunta o momento actual expresado por el consultante: "${safeVitalQuestion}".` : ''}
+Integra con respeto y tono reflexivo (sin promesas ni tono prescriptivo) estas áreas y pregunta a lo largo de la lectura.\n`
+    : ''
+}
 REQUISITO FUNDAMENTAL:
 Sintetiza e integra en una narrativa biográfica continua y profunda los datos YA CALCULADOS arriba. No uses respuestas genéricas.
 Escribe la guía biográfica integral abarcando obligatoriamente las 4 secciones numeradas de principio a fin:
@@ -373,33 +396,28 @@ Escribe la guía biográfica integral abarcando obligatoriamente las 4 secciones
   const failedAttempts: Array<{ model: string; error: string; category: string }> = [];
 
   if (ai) {
-    const candidateModelNames = [
-      process.env.GEMINI_MODEL_OVERRIDE,
-      'gemini-3.8-flash',
-      'gemini-3.5-flash',
-      'gemini-3.1-flash-lite',
-      'gemini-2.5-flash',
-      'gemini-2.0-flash',
-    ].filter(Boolean) as string[];
-
-    const uniqueModelNames = Array.from(new Set(candidateModelNames));
+    const uniqueModelNames = await resolveGeminiTextModels(ai);
     const modelsToTry = uniqueModelNames.map((name, idx) => ({
       name,
-      timeoutMs: idx === 0 ? 30000 : 15000,
+      timeoutMs: idx === 0 ? 18000 : 12000,
     }));
 
     for (const { name: modelName, timeoutMs } of modelsToTry) {
       try {
         console.log(`[Synthesis] Intentando con modelo: ${modelName} (timeout ${timeoutMs}ms)`);
+        const config: Record<string, any> = {
+          systemInstruction,
+          temperature: isRegeneration ? 0.78 : 0.68,
+          maxOutputTokens: 2600,
+        };
+        if (modelName.includes('2.5-flash')) {
+          config.thinkingConfig = { thinkingBudget: 0 };
+        }
         const response = await withTimeout(
           ai.models.generateContent({
             model: modelName,
             contents: prompt,
-            config: {
-              systemInstruction,
-              temperature: isRegeneration ? 0.78 : 0.68,
-              maxOutputTokens: 4096,
-            },
+            config,
           }),
           timeoutMs,
           `Timeout de ${timeoutMs}ms excedido en ${modelName}`
@@ -429,6 +447,9 @@ Escribe la guía biográfica integral abarcando obligatoriamente las 4 secciones
         }
       } catch (err: any) {
         const errorMsg = err?.message || String(err);
+        if (isModelUnavailableError(err)) {
+          markModelUnavailable(modelName);
+        }
         console.warn(`[Synthesis] Error o timeout con ${modelName}:`, errorMsg);
         failedAttempts.push({
           model: modelName,
@@ -443,7 +464,7 @@ Escribe la guía biográfica integral abarcando obligatoriamente las 4 secciones
   if (hasDeepSeek) {
     try {
       console.log('[Synthesis] Intentando generación biográfica profunda con DeepSeek API...');
-      const deepSeekText = await generateWithDeepSeek(prompt, systemInstruction, 25000);
+      const deepSeekText = await generateWithDeepSeek(prompt, systemInstruction, 18000);
       if (deepSeekText) {
         const validation = isReadingComplete(deepSeekText);
         if (validation.complete) {
