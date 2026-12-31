@@ -2,6 +2,12 @@ import { GoogleGenAI } from '@google/genai';
 import { getResolvedApiKey, getResolvedDeepSeekApiKey } from '../synthesisEngine.js';
 import type { UserForScheduler, DailyTransitsResult } from './dailyTransits.js';
 import { buildEgmPromptBlock, type EgmPromptContext } from '../../src/utils/egm.js';
+import {
+  resolveGeminiTextModels,
+  resolveGeminiTtsModels,
+  isModelUnavailableError,
+  markModelUnavailable,
+} from '../../lib/aiModelResolver.js';
 
 // ---------------------------------------------------------------------------
 // Constantes de configuración
@@ -33,25 +39,7 @@ function conTimeout<T>(promesa: Promise<T>, ms: number, etiqueta: string): Promi
   return Promise.race([promesa, reloj]);
 }
 
-/**
- * Modelos de generación de texto ordenados por capacidad para sintetizar el guion hablado
- */
-const TEXT_CANDIDATE_MODELS = [
-  process.env.GEMINI_MODEL_OVERRIDE,
-  'gemini-2.5-flash',
-  'gemini-2.0-flash',
-  'gemini-3.1-flash-lite',
-].filter(Boolean) as string[];
-
-/**
- * Modelos de voz TTS soportados ordenados desde la versión más reciente usable
- */
-const TTS_CANDIDATE_MODELS = [
-  process.env.GEMINI_TTS_MODEL_OVERRIDE,
-  'gemini-3.8-flash-tts',
-  'gemini-3.5-flash-tts',
-  'gemini-2.5-flash-tts',
-].filter(Boolean) as string[];
+// Los modelos ligeros de texto y TTS se resuelven dinámicamente en runtime vía lib/aiModelResolver.js
 
 /**
  * Limpia y recorta el texto para asegurar una locución que jamás supere 1 minuto (<= 88 palabras).
@@ -113,7 +101,8 @@ REGLAS CRÍTICAS OBLIGATORIAS:
   if (geminiKey) {
     try {
       const client = new GoogleGenAI({ apiKey: geminiKey });
-      for (const model of TEXT_CANDIDATE_MODELS) {
+      const textModels = await resolveGeminiTextModels(client);
+      for (const model of textModels) {
         try {
           const response = await conTimeout(
             client.models.generateContent({
@@ -133,6 +122,9 @@ REGLAS CRÍTICAS OBLIGATORIAS:
             return sanitizeWordCount(text, user.nombre);
           }
         } catch (err) {
+          if (isModelUnavailableError(err)) {
+            markModelUnavailable(model);
+          }
           console.warn(`[audioGenerator] Fallo al generar guion con Gemini (${model}):`, (err as any)?.message);
         }
       }
@@ -196,7 +188,8 @@ async function llamarApiTts(prompt: string, apiKey: string): Promise<Buffer> {
   const client = new GoogleGenAI({ apiKey });
   let ultimoError: unknown;
 
-  for (const modelName of TTS_CANDIDATE_MODELS) {
+  const ttsModels = await resolveGeminiTtsModels(client);
+  for (const modelName of ttsModels) {
     try {
       const interaction = await client.interactions.create({
         model: modelName,
@@ -219,6 +212,9 @@ async function llamarApiTts(prompt: string, apiKey: string): Promise<Buffer> {
       }
     } catch (err) {
       ultimoError = err;
+      if (isModelUnavailableError(err)) {
+        markModelUnavailable(modelName);
+      }
       console.warn(`[audioGenerator] Fallo con modelo TTS ${modelName}:`, (err as any)?.message || err);
       // Continuar al siguiente modelo en cascada
     }

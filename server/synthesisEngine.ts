@@ -2,6 +2,11 @@ import dotenv from 'dotenv';
 import { GoogleGenAI } from '@google/genai';
 import { reportDeveloperError, classifyErrorCategory } from '../lib/errorLogger.js';
 import {
+  resolveGeminiTextModels,
+  isModelUnavailableError,
+  markModelUnavailable,
+} from '../lib/aiModelResolver.js';
+import {
   SynthesisFallbackInput,
 } from '../src/utils/comprehensiveSynthesisFallback.js';
 
@@ -391,14 +396,7 @@ Escribe la guía biográfica integral abarcando obligatoriamente las 4 secciones
   const failedAttempts: Array<{ model: string; error: string; category: string }> = [];
 
   if (ai) {
-    const candidateModelNames = [
-      process.env.GEMINI_MODEL_OVERRIDE,
-      'gemini-2.5-flash',
-      'gemini-2.0-flash',
-      'gemini-3.1-flash-lite',
-    ].filter(Boolean) as string[];
-
-    const uniqueModelNames = Array.from(new Set(candidateModelNames));
+    const uniqueModelNames = await resolveGeminiTextModels(ai);
     const modelsToTry = uniqueModelNames.map((name, idx) => ({
       name,
       timeoutMs: idx === 0 ? 18000 : 12000,
@@ -449,6 +447,9 @@ Escribe la guía biográfica integral abarcando obligatoriamente las 4 secciones
         }
       } catch (err: any) {
         const errorMsg = err?.message || String(err);
+        if (isModelUnavailableError(err)) {
+          markModelUnavailable(modelName);
+        }
         console.warn(`[Synthesis] Error o timeout con ${modelName}:`, errorMsg);
         failedAttempts.push({
           model: modelName,
