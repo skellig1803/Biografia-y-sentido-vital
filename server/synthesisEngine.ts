@@ -5,6 +5,7 @@ import {
   resolveGeminiTextModels,
   isModelUnavailableError,
   markModelUnavailable,
+  getThinkingLevelForModel,
 } from '../lib/aiModelResolver.js';
 import {
   SynthesisFallbackInput,
@@ -44,6 +45,7 @@ function getGeminiClient(): GoogleGenAI | null {
   if (!geminiClient) {
     geminiClient = new GoogleGenAI({
       apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
     });
   }
   return geminiClient;
@@ -60,7 +62,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, errorMsg: string): Prom
 async function generateWithDeepSeek(
   prompt: string,
   systemInstruction: string,
-  timeoutMs = 25000
+  timeoutMs = 14000
 ): Promise<string | null> {
   const apiKey = getResolvedDeepSeekApiKey();
   if (!apiKey) return null;
@@ -69,39 +71,46 @@ async function generateWithDeepSeek(
   const url = `${baseUrl.replace(/\/+$/, '')}/chat/completions`;
 
   const controller = new AbortController();
-  const fetchPromise = fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: 'deepseek-chat',
-      messages: [
-        { role: 'system', content: systemInstruction },
-        { role: 'user', content: prompt },
-      ],
-      temperature: 0.7,
-      max_tokens: 3500,
-      stream: false,
-    }),
-    signal: controller.signal,
-  });
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: 'deepseek-chat',
+        messages: [
+          { role: 'system', content: systemInstruction },
+          { role: 'user', content: prompt },
+        ],
+        temperature: 0.7,
+        max_tokens: 2400,
+        stream: false,
+      }),
+      signal: controller.signal,
+    });
 
-  const response = await withTimeout(
-    fetchPromise,
-    timeoutMs,
-    `Timeout de ${timeoutMs / 1000}s excedido en DeepSeek`
-  );
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => '');
+      if (response.status === 401 || response.status === 403) {
+        throw new Error(`Clave DEEPSEEK_API_KEY inválida o sin autorización (HTTP ${response.status}): ${errorText}`);
+      }
+      throw new Error(`DeepSeek API HTTP ${response.status}: ${errorText}`);
+    }
 
-  if (!response.ok) {
-    const errorText = await response.text().catch(() => '');
-    throw new Error(`DeepSeek API HTTP ${response.status}: ${errorText}`);
+    const responseData: any = await response.json();
+    const outputText = responseData?.choices?.[0]?.message?.content;
+    return outputText ? outputText.trim() : null;
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      throw new Error(`Timeout de ${Math.round(timeoutMs / 1000)}s excedido en DeepSeek`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
-
-  const responseData: any = await response.json();
-  const outputText = responseData?.choices?.[0]?.message?.content;
-  return outputText ? outputText.trim() : null;
 }
 
 function isReadingComplete(text: string, finishReason?: string): { complete: boolean; reason?: string } {
@@ -393,43 +402,57 @@ Escribe la guía biográfica integral abarcando obligatoriamente las 4 secciones
 ## 3. El Clima Vital del Año de Vida Actual
 ## 4. Cualidad del Día: Tránsitos en Sinastría con tu Carta Natal`;
 
+  // Presupuesto estricto total < 44s para responder siempre con JSON limpio antes del límite de 60s de Vercel
+  const requestStartMs = Date.now();
+  const GLOBAL_DEADLINE_MS = 44_000;
+  const DEEPSEEK_RESERVE_MS = hasDeepSeek ? 14_000 : 0;
+  const remainingMs = () => GLOBAL_DEADLINE_MS - (Date.now() - requestStartMs);
+
   const failedAttempts: Array<{ model: string; error: string; category: string }> = [];
 
   if (ai) {
     const uniqueModelNames = await resolveGeminiTextModels(ai);
-    const modelsToTry = uniqueModelNames.map((name, idx) => ({
-      name,
-      timeoutMs: idx === 0 ? 18000 : 12000,
-    }));
+    // Máximo 2 intentos de Gemini para evitar encadenar timeouts hasta matar la función serverless
+    const maxGeminiAttempts = hasDeepSeek ? 2 : 3;
+    const candidateList = uniqueModelNames.slice(0, maxGeminiAttempts);
 
-    for (const { name: modelName, timeoutMs } of modelsToTry) {
+    for (let idx = 0; idx < candidateList.length; idx++) {
+      const modelName = candidateList[idx];
+      const geminiBudgetLeft = remainingMs() - DEEPSEEK_RESERVE_MS;
+      if (geminiBudgetLeft < 5000) {
+        console.warn(`[Synthesis] Presupuesto de Gemini agotado (${geminiBudgetLeft}ms restantes); saltando a respaldo.`);
+        break;
+      }
+      const perAttemptCap = idx === 0 ? 20_000 : 12_000;
+      const timeoutMs = Math.min(perAttemptCap, geminiBudgetLeft);
+      const controller = new AbortController();
+      const abortTimer = setTimeout(() => controller.abort(), timeoutMs);
+
       try {
-        console.log(`[Synthesis] Intentando con modelo: ${modelName} (timeout ${timeoutMs}ms)`);
-        const config: Record<string, any> = {
-          systemInstruction,
-          temperature: isRegeneration ? 0.78 : 0.68,
-          maxOutputTokens: 2600,
+        const thinkingLevel = getThinkingLevelForModel(modelName, false);
+        console.log(`[Synthesis] Intentando con modelo: ${modelName} (thinking=${thinkingLevel ?? 'default'}, timeout ${timeoutMs}ms, restante total ${remainingMs()}ms)`);
+        const interactionPayload: Record<string, any> = {
+          model: modelName,
+          system_instruction: systemInstruction,
+          input: prompt,
+          store: false,
         };
-        if (modelName.includes('2.5-flash')) {
-          config.thinkingConfig = { thinkingBudget: 0 };
+        if (thinkingLevel) {
+          interactionPayload.generation_config = { thinking_level: thinkingLevel };
         }
-        const response = await withTimeout(
-          ai.models.generateContent({
-            model: modelName,
-            contents: prompt,
-            config,
-          }),
+        const interaction = await withTimeout(
+          ai.interactions.create(interactionPayload as any, { signal: controller.signal }),
           timeoutMs,
-          `Timeout de ${timeoutMs}ms excedido en ${modelName}`
+          `Timeout de ${Math.round(timeoutMs / 1000)}s excedido en ${modelName}`
         );
 
-        const text = response.text || '';
-        const finishReason = response.candidates?.[0]?.finishReason;
+        const text = interaction.output_text || '';
+        const finishReason = interaction.status === 'incomplete' ? 'MAX_TOKENS' : undefined;
         const validation = isReadingComplete(text, finishReason);
 
         if (validation.complete) {
           const readingText = text.trim();
-          console.log(`[Synthesis] Generación exitosa con ${modelName} (${readingText.length} caracteres)`);
+          console.log(`[Synthesis] Generación exitosa con ${modelName} (${readingText.length} caracteres, ${Date.now() - requestStartMs}ms)`);
           return {
             success: true,
             reading: readingText,
@@ -446,7 +469,9 @@ Escribe la guía biográfica integral abarcando obligatoriamente las 4 secciones
           });
         }
       } catch (err: any) {
-        const errorMsg = err?.message || String(err);
+        const errorMsg = err?.name === 'AbortError' || err?.name === 'APIUserAbortError'
+          ? `Timeout de ${Math.round(timeoutMs / 1000)}s excedido en ${modelName}`
+          : err?.message || String(err);
         if (isModelUnavailableError(err)) {
           markModelUnavailable(modelName);
         }
@@ -456,19 +481,22 @@ Escribe la guía biográfica integral abarcando obligatoriamente las 4 secciones
           error: errorMsg,
           category: classifyErrorCategory(err, modelName),
         });
+      } finally {
+        clearTimeout(abortTimer);
       }
     }
   }
 
   // DeepSeek AI fallback if Gemini was unavailable, timed out or unconfigured
-  if (hasDeepSeek) {
+  if (hasDeepSeek && remainingMs() >= 6000) {
     try {
-      console.log('[Synthesis] Intentando generación biográfica profunda con DeepSeek API...');
-      const deepSeekText = await generateWithDeepSeek(prompt, systemInstruction, 18000);
+      const dsTimeout = Math.min(16_000, Math.max(6000, remainingMs() - 2000));
+      console.log(`[Synthesis] Intentando generación con DeepSeek API (timeout ${dsTimeout}ms)...`);
+      const deepSeekText = await generateWithDeepSeek(prompt, systemInstruction, dsTimeout);
       if (deepSeekText) {
         const validation = isReadingComplete(deepSeekText);
         if (validation.complete) {
-          console.log(`[Synthesis] Generación exitosa con DeepSeek (${deepSeekText.length} caracteres)`);
+          console.log(`[Synthesis] Generación exitosa con DeepSeek (${deepSeekText.length} caracteres, ${Date.now() - requestStartMs}ms)`);
           return {
             success: true,
             reading: deepSeekText,
@@ -496,23 +524,27 @@ Escribe la guía biográfica integral abarcando obligatoriamente las 4 secciones
     }
   }
 
-  // NO contingency reading: report to developer with rate limiting and notify user cleanly
+  // NO contingency reading: report to developer with bounded timeout and notify user cleanly
   const primaryCategory = failedAttempts[0]?.category || 'AI_SERVICE_UNAVAILABLE';
   const summaryError = failedAttempts.map((f) => `[${f.model}: ${f.error}]`).join(' | ');
 
-  console.error(`[Synthesis] Ningún modelo de IA pudo completar la síntesis: ${summaryError}`);
+  console.error(`[Synthesis] Ningún modelo de IA pudo completar la síntesis (${Date.now() - requestStartMs}ms): ${summaryError}`);
 
-  await reportDeveloperError({
-    category: primaryCategory,
-    error: summaryError || 'Fallo general de generación IA en síntesis',
-    model: failedAttempts[0]?.model || (ai ? 'gemini-3.8-flash' : 'deepseek-chat'),
-    customMessage: `Fallo al generar síntesis para el consultante "${name || 'N/A'}". Ningún modelo de IA pudo entregar la lectura requerida.`,
-    context: {
-      consultante: name,
-      edad: exactAgeFormatted,
-      intentos: failedAttempts,
-    },
-  });
+  await withTimeout(
+    reportDeveloperError({
+      category: primaryCategory,
+      error: summaryError || 'Fallo general de generación IA en síntesis',
+      model: failedAttempts[0]?.model || (ai ? 'gemini-3.5-flash-lite' : 'deepseek-chat'),
+      customMessage: `Fallo al generar síntesis para el consultante "${name || 'N/A'}". Ningún modelo de IA pudo entregar la lectura requerida.`,
+      context: {
+        consultante: name,
+        edad: exactAgeFormatted,
+        intentos: failedAttempts,
+      },
+    }),
+    2500,
+    'reportDeveloperError timeout'
+  ).catch(() => {});
 
   return {
     success: false,
