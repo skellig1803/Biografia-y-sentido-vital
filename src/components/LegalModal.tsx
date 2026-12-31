@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X,
   ShieldCheck,
@@ -28,6 +28,21 @@ export const LegalModal: React.FC<LegalModalProps> = ({
   initialTab = 'terms',
 }) => {
   const [activeTab, setActiveTab] = useState<LegalTab>(initialTab);
+
+  useEffect(() => {
+    if (isOpen) {
+      setActiveTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -158,7 +173,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                     <strong>Pack Profesional (15 Reportes):</strong> Incluye autorización expresa para que consultores, coaches, psicólogos y mentores de desarrollo personal utilicen los informes generados como material de apoyo en sus sesiones privadas.
                   </li>
                   <li>
-                    <strong>Suscripción «Faro Diario»:</strong> Modalidad recurrente mensual ($7.99 USD/mes) con <strong>7 días de prueba gratuita inicial vía PayPal</strong> antes del primer cargo mensual. Concede acceso diario a cápsulas de audio personalizadas con tus tránsitos del día. Puede cancelarse en cualquier momento antes de finalizar la prueba o entre ciclos mensuales sin penalización.
+                    <strong>Suscripción «Faro Diario»:</strong> Modalidad mensual ($7.99 USD/mes) con <strong>5 días de prueba gratuita sin tarjeta</strong> antes de requerir pago vía PayPal o Payphone. Concede acceso diario a cápsulas de audio personalizadas con tus tránsitos del día. Puede cancelarse en cualquier momento sin penalización.
                   </li>
                   <li>
                     <strong>Rectificación Biográfica Artesanal:</strong> Servicio individualizado de entrega diferida en un plazo estimado de 3 días laborables, llevado a cabo mediante análisis técnico de atacires y cronología vital comprobable.
@@ -214,10 +229,10 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               <div>
                 <h4 className="font-bold text-stone-100 text-sm mb-2">2. Suscripciones Recurrentes («Faro Diario»)</h4>
                 <p className="text-stone-300 text-xs sm:text-sm mb-2">
-                  Tu suscripción en PayPal incluye <strong>7 días de prueba sin costo</strong> y puedes cancelarla en cualquier instante desde tu cuenta de PayPal (Pagos automáticos) o escribiendo a nuestro correo de soporte.
+                  Faro Diario ofrece <strong>5 días de prueba sin costo y sin ingresar tarjeta</strong>. Al finalizar los 5 días, el acceso se pausa hasta que realices el pago mensual ($7.99 USD/mes) vía PayPal o Payphone Ecuador.
                 </p>
                 <ul className="list-disc pl-5 space-y-1 text-stone-300 text-xs">
-                  <li>Si cancelas durante los primeros 7 días de prueba, no se te realizará ningún cobro.</li>
+                  <li>Durante los 5 días de prueba no se genera ningún cobro automático.</li>
                   <li>No existen cláusulas de permanencia ni penalizaciones por cancelación.</li>
                   <li>Al cancelar un ciclo ya facturado, mantendrás acceso completo a los audios hasta el término del período pagado.</li>
                   <li>Si se te cobró una renovación involuntaria por olvido, puedes solicitar el reembolso dentro de las primeras 48 horas tras el cargo si no hiciste uso del servicio en ese ciclo.</li>
@@ -292,7 +307,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               <div>
                 <h4 className="font-bold text-stone-100 text-sm mb-2">3. Derechos del Usuario (ARCO)</h4>
                 <p className="text-stone-300 text-xs sm:text-sm">
-                  Tienes pleno derecho a solicitar el acceso, rectificación, portabilidad o supresión total de tus datos personales e informes generados en cualquier momento contactándonos en <code>privacidad@farobiografico.com</code>.
+                  Tienes pleno derecho a solicitar el acceso, rectificación, portabilidad o supresión total de tus datos personales e informes generados en cualquier momento contactándonos en <code>joseluis@farobiografico.com</code>.
                 </p>
               </div>
             </div>

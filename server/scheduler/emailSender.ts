@@ -110,15 +110,19 @@ export async function sendDailyFaroEmail(params: {
       });
       const data: any = await res.json().catch(() => ({}));
       if (!res.ok) {
+        const reason = `Resend HTTP ${res.status}: ${data?.message || JSON.stringify(data)}`;
+        console.warn('[EmailSender]', reason, { to, fromAddress });
         return {
           sent: false,
           provider: 'resend',
-          reason: `Resend HTTP ${res.status}: ${data?.message || JSON.stringify(data)}`,
+          reason,
         };
       }
       return { sent: true, provider: 'resend', messageId: data?.id };
     } catch (err: any) {
-      return { sent: false, provider: 'resend', reason: err?.message || String(err) };
+      const reason = err?.message || String(err);
+      console.warn('[EmailSender] Excepción en Resend:', reason);
+      return { sent: false, provider: 'resend', reason };
     }
   }
 
@@ -146,21 +150,27 @@ export async function sendDailyFaroEmail(params: {
       });
       const data: any = await res.json().catch(() => ({}));
       if (!res.ok) {
+        const reason = `Brevo HTTP ${res.status}: ${data?.message || JSON.stringify(data)}`;
+        console.warn('[EmailSender]', reason, { to, senderEmail });
         return {
           sent: false,
           provider: 'brevo',
-          reason: `Brevo HTTP ${res.status}: ${data?.message || JSON.stringify(data)}`,
+          reason,
         };
       }
       return { sent: true, provider: 'brevo', messageId: data?.messageId };
     } catch (err: any) {
-      return { sent: false, provider: 'brevo', reason: err?.message || String(err) };
+      const reason = err?.message || String(err);
+      console.warn('[EmailSender] Excepción en Brevo:', reason);
+      return { sent: false, provider: 'brevo', reason };
     }
   }
 
+  const reason = 'RESEND_API_KEY o BREVO_API_KEY no configurados en el servidor.';
+  console.warn('[EmailSender]', reason);
   return {
     sent: false,
     skipped: true,
-    reason: 'RESEND_API_KEY o BREVO_API_KEY no configurados.',
+    reason,
   };
 }

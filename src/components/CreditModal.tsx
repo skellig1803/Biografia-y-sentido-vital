@@ -1052,7 +1052,7 @@ export const CreditModal: React.FC<CreditModalProps> = ({
                       {service.type === 'custom' && <MessageSquare className="w-3.5 h-3.5" />}
                       <span>
                         {service.type === 'subscription'
-                          ? 'Probar 7 días gratis ($7.99/mes después)'
+                          ? 'Probar 5 días gratis ($7.99/mes después)'
                           : service.type === 'one_time'
                           ? 'Solicitar Rectificación ($80)'
                           : 'Escribir por WhatsApp (+593 99 942 9478)'}

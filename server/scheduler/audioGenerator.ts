@@ -38,11 +38,9 @@ function conTimeout<T>(promesa: Promise<T>, ms: number, etiqueta: string): Promi
  */
 const TEXT_CANDIDATE_MODELS = [
   process.env.GEMINI_MODEL_OVERRIDE,
-  'gemini-3.8-flash',
-  'gemini-3.5-flash',
-  'gemini-3.1-flash-lite',
   'gemini-2.5-flash',
   'gemini-2.0-flash',
+  'gemini-3.1-flash-lite',
 ].filter(Boolean) as string[];
 
 /**

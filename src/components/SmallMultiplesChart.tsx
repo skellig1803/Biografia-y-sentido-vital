@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AnnualTransitCrossing,
   CorePlanetId,
@@ -149,11 +149,37 @@ export const SmallMultiplesChart: React.FC<SmallMultiplesChartProps> = ({
   onSelectPlanet,
 }) => {
   const [zoomMode, setZoomMode] = useState<ZoomMode>('6m');
+  const chartContainerRef = useRef<HTMLDivElement | null>(null);
   const [hovered, setHovered] = useState<{
     crossing: AnnualTransitCrossing;
     xPct: number;
     yPx: number;
+    placeBelow: boolean;
   } | null>(null);
+
+  const openTooltipForButton = (
+    el: HTMLElement | null,
+    crossing: AnnualTransitCrossing,
+    pct: number,
+    rowIdx: number,
+  ) => {
+    const container = chartContainerRef.current;
+    let yPx = rowIdx === 0 ? 90 : rowIdx * 46 + 44;
+    if (el && container) {
+      const btnRect = el.getBoundingClientRect();
+      const boxRect = container.getBoundingClientRect();
+      yPx =
+        rowIdx === 0
+          ? btnRect.bottom - boxRect.top + 8
+          : btnRect.top - boxRect.top - 8;
+    }
+    setHovered({
+      crossing,
+      xPct: Math.min(Math.max(pct, 16), 84),
+      yPx,
+      placeBelow: rowIdx === 0,
+    });
+  };
 
   const todayMs = useMemo(() => parseIsoUtcMs(todayIso, year), [todayIso, year]);
 
@@ -300,7 +326,7 @@ export const SmallMultiplesChart: React.FC<SmallMultiplesChartProps> = ({
         </div>
       ) : (
         <div className="relative overflow-x-auto pb-1">
-          <div className="min-w-[540px] space-y-1.5 relative pt-4">
+          <div ref={chartContainerRef} className="min-w-[540px] space-y-1.5 relative pt-4">
             {/* Eje superior */}
             <div className="grid grid-cols-[120px_1fr] items-end pb-1">
               <div className="text-[10px] uppercase tracking-wider text-stone-500 font-semibold">
@@ -410,29 +436,17 @@ export const SmallMultiplesChart: React.FC<SmallMultiplesChartProps> = ({
                         key={`${c.transitPlanetId}-${c.natalPlanetId}-${c.aspectType}-${c.date}-${idx}`}
                         type="button"
                         aria-label={`${c.date}: ${c.transitPlanetName} ${c.aspectLabel} ${c.natalPlanetName} (${c.orb}°)`}
-                        onMouseEnter={() =>
-                          setHovered({
-                            crossing: c,
-                            xPct: Math.min(Math.max(pct, 16), 84),
-                            yPx: rowIdx * 46 + 26,
-                          })
+                        onMouseEnter={(e) =>
+                          openTooltipForButton(e.currentTarget, c, pct, rowIdx)
                         }
                         onMouseLeave={() => setHovered(null)}
-                        onFocus={() =>
-                          setHovered({
-                            crossing: c,
-                            xPct: Math.min(Math.max(pct, 16), 84),
-                            yPx: rowIdx * 46 + 26,
-                          })
+                        onFocus={(e) =>
+                          openTooltipForButton(e.currentTarget, c, pct, rowIdx)
                         }
                         onBlur={() => setHovered(null)}
                         onClick={(e) => {
                           e.stopPropagation();
-                          setHovered({
-                            crossing: c,
-                            xPct: Math.min(Math.max(pct, 16), 84),
-                            yPx: rowIdx * 46 + 26,
-                          });
+                          openTooltipForButton(e.currentTarget, c, pct, rowIdx);
                         }}
                         className="absolute -translate-x-1/2 top-0 bottom-0 w-4 bg-transparent hover:bg-white/5 rounded cursor-pointer z-20"
                         style={{ left: `${pct}%` }}
@@ -443,13 +457,15 @@ export const SmallMultiplesChart: React.FC<SmallMultiplesChartProps> = ({
               );
             })}
 
-            {/* Tooltip flotante */}
+            {/* Tooltip flotante (debajo en la primera fila para evitar recorte superior) */}
             {hovered && (
               <div
-                className="pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-full px-3 py-2 rounded-xl bg-stone-900/95 border border-amber-500/40 shadow-2xl text-[11px] whitespace-nowrap"
+                className={`pointer-events-none absolute z-30 -translate-x-1/2 px-3 py-2 rounded-xl bg-stone-900/95 border border-amber-500/40 shadow-2xl text-[11px] whitespace-nowrap ${
+                  hovered.placeBelow ? '' : '-translate-y-full'
+                }`}
                 style={{
                   left: `calc(120px + (100% - 120px) * ${hovered.xPct / 100})`,
-                  top: `${Math.max(hovered.yPx, 12)}px`,
+                  top: `${Math.max(hovered.yPx, 4)}px`,
                 }}
               >
                 <div className="font-semibold text-stone-100">

@@ -53,6 +53,7 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
   const [email, setEmail] = useState('');
 
   const [isSaving, setIsSaving] = useState(false);
+  const [isStartingTrial, setIsStartingTrial] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [paypalSubUrl, setPaypalSubUrl] = useState<string | null>(null);
   const [payphoneSubUrl, setPayphoneSubUrl] = useState<string | null>(null);
@@ -153,6 +154,89 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
       });
     } finally {
       setIsGeneratingTestAudio(false);
+    }
+  };
+
+  const handleStartFiveDayTrial = async () => {
+    if (!name.trim()) {
+      setStatusMsg({ type: 'error', text: 'Por favor ingresa tu nombre completo.' });
+      return;
+    }
+    if (!birthDate) {
+      setStatusMsg({ type: 'error', text: 'Por favor ingresa tu fecha de nacimiento.' });
+      return;
+    }
+    if (!email.trim() || !email.includes('@')) {
+      setStatusMsg({
+        type: 'error',
+        text: 'Por favor ingresa un correo electrónico válido para activar tus 5 días gratis.',
+      });
+      return;
+    }
+
+    setIsStartingTrial(true);
+    setStatusMsg(null);
+    try {
+      const existingToken = getProfileToken();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (existingToken) {
+        headers['Authorization'] = `Bearer ${existingToken}`;
+      }
+
+      const res = await fetch('/api/user/start-trial', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          nombre: name.trim(),
+          fecha_nacimiento: birthDate,
+          hora_nacimiento: birthTime || '12:00',
+          lugar_nacimiento: placeName || 'Desconocido',
+          latitude: latitude || 0,
+          longitude: longitude || 0,
+          timezone: currentBirthData.ianaTimeZone || 'America/Guayaquil',
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data?.profileToken) {
+        setProfileToken(data.profileToken);
+      }
+      if (data?.user && typeof data.user.credits === 'number') {
+        setCreditBalanceFromServer(data.user.credits);
+      }
+      if (!res.ok || !data?.success) {
+        setStatusMsg({
+          type: 'error',
+          text: data?.error || 'No se pudo activar la prueba gratuita de 5 días.',
+        });
+        return;
+      }
+
+      if (onApplyBirthData) {
+        onApplyBirthData({
+          name: name.trim(),
+          birthDate,
+          birthTime: birthTime || '12:00',
+          placeName: placeName || 'Desconocido',
+          latitude: latitude || 0,
+          longitude: longitude || 0,
+          timezoneOffset: currentBirthData.timezoneOffset || 0,
+          ianaTimeZone: currentBirthData.ianaTimeZone || 'America/Guayaquil',
+          nodeType: currentBirthData.nodeType || 'mean',
+        });
+      }
+
+      setStatusMsg({
+        type: 'success',
+        text: data.message || '¡Prueba gratuita de 5 días activada! Ya puedes usar Faro Diario.',
+      });
+    } catch (err: any) {
+      setStatusMsg({
+        type: 'error',
+        text: `Error al activar la prueba de 5 días: ${err.message}`,
+      });
+    } finally {
+      setIsStartingTrial(false);
     }
   };
 
@@ -341,10 +425,10 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
             </div>
             <div>
               <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider block">
-                Faro Diario • 7 Días Gratis, luego $7.99 USD/mes
+                Faro Diario • 5 Días Gratis (sin tarjeta), luego $7.99 USD/mes
               </span>
               <h3 className="font-serif text-lg font-bold text-stone-100">
-                Confirmación de Ficha Natal y WhatsApp
+                Confirmación de Ficha Natal y Acceso
               </h3>
             </div>
           </div>
@@ -387,7 +471,7 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
             {/* Pasarela de pago para la suscripción */}
             <div className="sm:col-span-2 p-3 bg-stone-950 rounded-xl border border-stone-800 space-y-2">
                   <label className="block text-xs font-semibold text-stone-200">
-                Selecciona tu método de pago para Faro Diario (7 días gratis en PayPal, luego $7.99/mes):
+                Prueba 5 días gratis sin tarjeta o elige cómo pagar ($7.99/mes):
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <button
@@ -404,7 +488,7 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
                     {selectedProvider === 'paypal' && <Check className="w-3.5 h-3.5 text-amber-400" />}
                   </div>
                   <p className="text-[10px] text-stone-400 leading-tight">
-                    Incluye 7 días de prueba sin costo; luego cobro automático de $7.99/mes con tarjeta o saldo PayPal.
+                    Pago mensual de $7.99/mes con tarjeta o saldo PayPal (para activar o renovar tras los 5 días gratis).
                   </p>
                 </button>
 
@@ -578,18 +662,36 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
           )}
 
           {/* Action buttons */}
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-stone-800">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-2.5 pt-3 border-t border-stone-800">
             <button
               type="button"
               onClick={onClose}
               className="px-4 py-2 rounded-xl text-xs text-stone-400 hover:text-stone-200 hover:bg-stone-800 transition-colors cursor-pointer"
             >
-              Cancelar
+              Cerrar
+            </button>
+            <button
+              type="button"
+              disabled={isStartingTrial || isSaving}
+              onClick={handleStartFiveDayTrial}
+              className="px-4 py-2.5 rounded-xl font-bold text-xs bg-emerald-500 hover:bg-emerald-400 text-stone-950 shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              {isStartingTrial ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Activando prueba...</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Iniciar 5 días gratis (sin tarjeta)</span>
+                </>
+              )}
             </button>
             <button
               type="submit"
-              disabled={isSaving}
-              className="px-5 py-2.5 rounded-xl font-semibold text-xs bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-stone-950 shadow-md transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              disabled={isSaving || isStartingTrial}
+              className="px-4 py-2.5 rounded-xl font-semibold text-xs bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-stone-950 shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               {isSaving ? (
                 <>
@@ -600,10 +702,10 @@ export const SubscriptionConfirmModal: React.FC<SubscriptionConfirmModalProps> =
                 <>
                   <span>
                     {selectedProvider === 'paypal'
-                      ? 'Guardar y Probar 7 días gratis en PayPal'
+                      ? 'Pagar con PayPal ($7.99/mes)'
                       : payphoneMode === 'manual' && !payphoneSubUrl
-                      ? 'Guardar Datos y Solicitar Payphone ($7.99)'
-                      : 'Guardar y Proceder a Payphone ($7.99/mes)'}
+                      ? 'Solicitar Payphone ($7.99/mes)'
+                      : 'Pagar con Payphone ($7.99/mes)'}
                   </span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </>
